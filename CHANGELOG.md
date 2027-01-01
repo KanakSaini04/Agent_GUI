@@ -9,10 +9,11 @@ All notable changes to **Agent_GUI** are documented here.
 - **Offline Windows 11 OCR (`agent_gui/eyes.py`)** using `Windows.Media.Ocr.OcrEngine` via PowerShell WinRT + `AsRandomAccessStream` (no Tesseract required; `pytesseract` kept as fallback).
 - **OCR Bounding Boxes & Click-by-Text** (`find_text`, `GET /eyes/find-text`, `POST /hands/find-and-click`, MCP tools `find_text_on_screen` & `find_and_click`).
 - **Guarded Terminal Module (`agent_gui/terminal.py`)** supporting PowerShell & CMD execution (`terminal.run`) and visible interactive console spawning (`terminal.open`).
-- **Local File-Queue Bridge (`agent_gui/bridge.py`)** watching `work/queue/inbox/*.json` → `work/queue/outbox/*.json` with `status.json` heartbeat (**41 actions total**, zero HTTP URLs required).
+- **Local File-Queue Bridge (`agent_gui/bridge.py`)** watching `work/queue/inbox/*.json` → `work/queue/outbox/*.json` with `status.json` heartbeat (**44 actions total**, zero HTTP URLs required).
+- **LocalBrain (`agent_gui/local_brain.py`)** auto-starting local **Ollama** inside `run_server.py` (`phi4-mini:3.8b` default, `120s` timeout) for offline OCR target selection and zero-cloud-token prompts.
 - **Media Module (`agent_gui/media.py`)** with `ffprobe`/`ffmpeg` video & audio metadata, keyframe extraction, and `volumedetect` mean/peak dB stats.
 - **System Tools (`agent_gui/system_tools.py`)** adding clipboard get/set, monitor listing, RGB/Hex pixel picker, screenshot diff, process list/kill, system stats, Windows Event Logs, git status, and offline Windows TTS.
-- **Browser Bridge (`agent_gui/browser.py`)** connecting to local Chromium CDP (`127.0.0.1:9222`) for browser status, tab listing, URL open, and tab close.
+- **Browser Bridge (`agent_gui/browser.py`)** with priority launcher (**Brave → Chrome → Edge → Firefox**) and local Chromium CDP (`127.0.0.1:9222`) for browser status, tab listing, URL open, and tab close.
 - **High-DPI Awareness (`enable_dpi_awareness`)** enabled at startup across `run_server.py`, `server.py`, and `mcp_server.py`.
 - **Live Monitoring Dashboard (`GET /dashboard`)** with live screen preview, safety badge, Dry-Run toggle, Kill/Reset buttons, and auto-refreshing action log feed.
 - **Automated Unit Test Suite (`tests/test_agent_gui.py`)** using stdlib `unittest`.

@@ -1,6 +1,6 @@
 # Agent_GUI API Reference
 
-Complete reference for the **File-Queue Bridge (41 actions)**, **FastAPI REST Server**, and **MCP Server (37 tools)**.
+Complete reference for the **File-Queue Bridge (44 actions)**, **FastAPI REST Server**, and **MCP Server (40 tools)**.
 
 Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill switch**, and `logs/actions.jsonl` auditing.
 
@@ -94,6 +94,13 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `browser.open` | `POST /browser/open` | `browser_open_url` | **[GUARDED]** |
 | `browser.close` | `POST /browser/close` | `browser_close_tab` | **[GUARDED]** |
 
+### LocalBrain (Offline Ollama)
+| File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
+|---|---|---|---|
+| `brain.status` | `GET /brain/status` | `brain_status` | No |
+| `brain.ask` | `POST /brain/ask` | `brain_ask` | No |
+| `brain.choose_ocr_target` | `POST /brain/choose-target` | `brain_choose_ocr_target` | No |
+
 ### Clipboard & System Utilities
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
 |---|---|---|---|
@@ -141,9 +148,17 @@ Optional keys supported across modules (all have safe defaults):
     "output_dir": "work/media"
   },
   "browser": {
+    "priority": ["brave", "chrome", "edge", "firefox"],
     "debug_host": "127.0.0.1",
     "debug_port": 9222,
     "timeout_sec": 5.0
+  },
+  "ollama": {
+    "auto_start": true,
+    "host": "127.0.0.1",
+    "port": 11434,
+    "model": "phi4-mini:3.8b",
+    "timeout_sec": 120.0
   }
 }
 ```

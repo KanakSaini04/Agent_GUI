@@ -1,8 +1,8 @@
 # Agent_GUI
 
-Local-first, zero-cost Windows 11 **Eyes + Hands + Terminal + Media + Browser + Safety** toolkit for AI agents. Built by **Kanak Saini**.
+Local-first, zero-cost Windows 11 **Eyes + Hands + Terminal + Media + Browser + LocalBrain + Safety** toolkit for AI agents. Built by **Kanak Saini**.
 
-Agent_GUI exposes **41 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **37 MCP tools** for local AI clients (Claude Code, Cline, etc.).
+Agent_GUI exposes **44 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **40 MCP tools** for local AI clients (Claude Code, Cline, etc.).
 
 ## Features
 
@@ -10,7 +10,8 @@ Agent_GUI exposes **41 actions** via a **File-Queue Bridge** (zero HTTP URLs nee
 - **Hands (`agent_gui/hands.py`)** — Mouse move/click/drag/scroll, `find_and_click(text)`, typing, hotkeys, and window focusing, all gated by `SafetyGuard`.
 - **Terminal (`agent_gui/terminal.py`)** — Guarded PowerShell and CMD command execution (UTF-8, timeouts, 16k char output cap) plus visible interactive console spawning.
 - **Media (`agent_gui/media.py`)** — Local `ffprobe`/`ffmpeg` video & audio metadata, keyframe PNG extraction, and `volumedetect` mean/peak dB stats.
-- **Browser (`agent_gui/browser.py`)** — Zero-dependency Chromium DevTools (CDP) bridge for Brave/Chrome/Edge (`127.0.0.1:9222`) to check status, list tabs, open URLs, and close tabs.
+- **Browser (`agent_gui/browser.py`)** — Priority browser launcher (**Brave → Chrome → Edge → Firefox**) plus zero-dependency Chromium DevTools (CDP) bridge (`127.0.0.1:9222`) to check status, list tabs, open URLs, and close tabs.
+- **LocalBrain (`agent_gui/local_brain.py`)** — Auto-started local **Ollama** client (`phi4-mini:3.8b` default, `127.0.0.1:11434`) for offline OCR target selection and zero-cloud-token prompts.
 - **System Tools (`agent_gui/system_tools.py`)** — Clipboard read/write, multi-monitor list, exact RGB/Hex pixel picker, screenshot diff verification, process list/kill, system stats, Windows Event Log reader, git status helper, and offline Windows TTS (`System.Speech`).
 - **Safety (`agent_gui/safety.py`)** — `dry_run: true` by default, top-left PyAutoGUI fail-safe, global **`F12` kill switch**, and persistent JSONL audit log (`logs/actions.jsonl`).
 - **High-DPI Awareness (`agent_gui/config.py`)** — Declares `PROCESS_PER_MONITOR_DPI_AWARE` at startup so screenshot pixels and click coordinates align 1:1 on scaled displays.
@@ -32,7 +33,7 @@ cd C:\Users\kanak\Music\Agent_GUI
 ## Documentation
 
 - [User Manual](docs/USER_MANUAL.md) — Step-by-step setup, daily operation, pulling into any project, browser remote debugging, and troubleshooting.
-- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **41 File-Queue actions**, **FastAPI endpoints**, and **37 MCP tools**.
+- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **44 File-Queue actions**, **FastAPI endpoints**, and **40 MCP tools**.
 - [Security Policy](SECURITY.md) — Threat model, safety guarantees, local-only binding, and responsible disclosure.
 - [Contributing Guide](CONTRIBUTING.md) — Development workflow, architecture conventions, and test instructions.
 - [Changelog](CHANGELOG.md) — Release history.
@@ -49,11 +50,12 @@ cd C:\Users\kanak\Music\Agent_GUI
 Agent_GUI/
 ├── agent_gui/
 │   ├── bridge.py        # File-Queue Bridge (inbox/outbox JSON watcher)
-│   ├── browser.py       # Local Chromium CDP bridge
+│   ├── browser.py       # Browser priority launcher + Chromium CDP bridge
 │   ├── config.py        # Config loader, runtime dirs, High-DPI awareness
 │   ├── eyes.py          # Screenshots, windows, UIA, offline Windows 11 OCR
 │   ├── hands.py         # Guarded mouse, keyboard, and window focus
-│   ├── mcp_server.py    # MCP stdio server (37 tools)
+│   ├── local_brain.py   # Auto-started local Ollama client (offline LLM)
+│   ├── mcp_server.py    # MCP stdio server (40 tools)
 │   ├── media.py         # ffmpeg/ffprobe video & audio analysis
 │   ├── safety.py        # dry_run, F12 kill switch, JSONL audit log
 │   ├── server.py        # FastAPI server + /dashboard live UI
