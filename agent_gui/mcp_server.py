@@ -9,12 +9,13 @@ try:
 except ImportError:  # mcp < 2.0 fallback
     from mcp.server.fastmcp import FastMCP as MCPServer
 
-from .config import ensure_runtime_dirs, load_config
+from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
 from .safety import SafetyGuard
 from .terminal import TerminalTool
 
+enable_dpi_awareness()
 cfg = load_config()
 ensure_runtime_dirs(cfg)
 safety = SafetyGuard(cfg)

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import uvicorn
 
-from agent_gui.config import load_config
+from agent_gui.config import enable_dpi_awareness, load_config
 
 
 def main() -> None:
+    enable_dpi_awareness()
     cfg = load_config()
     host = str(cfg.get("host", "127.0.0.1"))
     port = int(cfg.get("port", 8765))

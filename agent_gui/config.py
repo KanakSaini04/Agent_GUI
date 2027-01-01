@@ -21,6 +21,21 @@ def resolve_path(rel_or_abs: str | Path) -> Path:
     return p if p.is_absolute() else PROJECT_ROOT / p
 
 
+def enable_dpi_awareness() -> bool:
+    """Declare process per-monitor DPI awareness so mss pixels match pyautogui coordinates."""
+    try:
+        import ctypes
+
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+            return True
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+            return True
+    except Exception:
+        return False
+
+
 def ensure_runtime_dirs(cfg: dict[str, Any]) -> None:
     log_path = resolve_path(cfg.get("safety", {}).get("log_file", "logs/actions.jsonl"))
     log_path.parent.mkdir(parents=True, exist_ok=True)

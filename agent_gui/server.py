@@ -5,15 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from .bridge import FileQueueBridge
-from .config import ensure_runtime_dirs, load_config
+from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
 from .safety import SafetyGuard
 from .terminal import TerminalTool
 
+enable_dpi_awareness()
 cfg = load_config()
 ensure_runtime_dirs(cfg)
 safety = SafetyGuard(cfg)
@@ -221,3 +223,104 @@ def reset_kill() -> dict[str, Any]:
 @app.get("/logs")
 def get_logs(limit: int = 50) -> list[dict[str, Any]]:
     return safety.read_logs(limit=limit)
+
+
+DASHBOARD_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Agent_GUI Live Dashboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f1117; color: #e6edf3; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: #161b22; border-bottom: 1px solid #30363d; }
+    .brand { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-left: 10px; }
+    .dry { background: #9e6a03; color: #fff; }
+    .live { background: #1f6feb; color: #fff; }
+    .killed { background: #da3633; color: #fff; }
+    .controls button { margin-left: 8px; padding: 8px 14px; border: 1px solid #30363d; border-radius: 8px; background: #21262d; color: #e6edf3; cursor: pointer; font-weight: 600; }
+    .controls button.kill { background: #da3633; border-color: #f85149; }
+    .controls button.reset { background: #238636; border-color: #2ea043; }
+    main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; padding: 16px 20px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; }
+    .card h2 { margin: 0 0 10px; font-size: 14px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; }
+    #preview { width: 100%; border-radius: 6px; border: 1px solid #30363d; background: #010409; min-height: 200px; object-fit: contain; }
+    #logs { max-height: 70vh; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .log-row { padding: 6px 8px; border-bottom: 1px solid #21262d; }
+    .ok { color: #3fb950; }
+    .warn { color: #d29922; }
+    .err { color: #f85149; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <span class="brand">Agent_GUI</span>
+      <span id="stateBadge" class="badge dry">LOADING</span>
+    </div>
+    <div class="controls">
+      <button id="toggleDry">Toggle Dry-Run</button>
+      <button class="reset" id="btnReset">Reset Kill</button>
+      <button class="kill" id="btnKill">EMERGENCY KILL (F12)</button>
+    </div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Live Screen Preview</h2>
+      <img id="preview" alt="Screen preview" />
+    </section>
+    <section class="card">
+      <h2>Recent Action Log</h2>
+      <div id="logs"></div>
+    </section>
+  </main>
+  <script>
+    let currentDryRun = true;
+    async function refreshStatus() {
+      const s = await (await fetch('/safety/status')).json();
+      currentDryRun = !!s.dry_run;
+      const b = document.getElementById('stateBadge');
+      if (s.killed) { b.textContent = 'KILLED'; b.className = 'badge killed'; }
+      else if (s.dry_run) { b.textContent = 'DRY RUN'; b.className = 'badge dry'; }
+      else { b.textContent = 'LIVE'; b.className = 'badge live'; }
+    }
+    async function refreshLogs() {
+      const rows = await (await fetch('/logs?limit=40')).json();
+      const box = document.getElementById('logs');
+      box.innerHTML = rows.slice().reverse().map(r => {
+        const cls = r.status === 'ok' ? 'ok' : (r.status === 'dry_run' ? 'warn' : 'err');
+        return `<div class="log-row"><span class="${cls}">[${r.status}]</span> <b>${r.action}</b> ${JSON.stringify(r.params || {})}</div>`;
+      }).join('');
+    }
+    async function refreshScreen() {
+      try {
+        const cap = await (await fetch('/eyes/capture?save=false&base64=true&max_width=1024')).json();
+        if (cap.image_base64) document.getElementById('preview').src = 'data:image/png;base64,' + cap.image_base64;
+      } catch {}
+    }
+    document.getElementById('toggleDry').onclick = async () => {
+      await fetch('/safety/dry-run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ enabled: !currentDryRun }) });
+      refreshStatus(); refreshLogs();
+    };
+    document.getElementById('btnKill').onclick = async () => {
+      await fetch('/safety/kill', { method: 'POST' });
+      refreshStatus(); refreshLogs();
+    };
+    document.getElementById('btnReset').onclick = async () => {
+      await fetch('/safety/reset', { method: 'POST' });
+      refreshStatus(); refreshLogs();
+    };
+    refreshStatus(); refreshLogs(); refreshScreen();
+    setInterval(() => { refreshStatus(); refreshLogs(); }, 1500);
+    setInterval(refreshScreen, 3000);
+  </script>
+</body>
+</html>
+"""
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard() -> str:
+    return DASHBOARD_HTML
