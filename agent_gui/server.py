@@ -12,6 +12,7 @@ from .bridge import FileQueueBridge
 from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
+from .media import MediaTool
 from .safety import SafetyGuard
 from .terminal import TerminalTool
 
@@ -23,7 +24,8 @@ safety.start_kill_switch_listener()
 eyes = Eyes(cfg)
 hands = Hands(safety)
 terminal = TerminalTool(safety)
-bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal)
+media = MediaTool(cfg)
+bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media)
 bridge.start()
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
@@ -198,6 +200,37 @@ def terminal_run(req: TerminalRunReq) -> dict[str, Any]:
 @app.post("/terminal/open")
 def terminal_open(req: TerminalOpenReq) -> dict[str, Any]:
     return terminal.open_terminal(shell=req.shell, cwd=req.cwd, command=req.command)
+
+
+class MediaInfoReq(BaseModel):
+    file_path: str
+
+
+class MediaFramesReq(BaseModel):
+    file_path: str
+    interval_sec: float = 2.0
+    max_frames: int = 8
+    max_width: int = 1280
+
+
+@app.post("/media/info")
+def media_info(req: MediaInfoReq) -> dict[str, Any]:
+    return media.get_info(req.file_path)
+
+
+@app.post("/media/extract-frames")
+def media_extract_frames(req: MediaFramesReq) -> dict[str, Any]:
+    return media.extract_frames(
+        req.file_path,
+        interval_sec=req.interval_sec,
+        max_frames=req.max_frames,
+        max_width=req.max_width,
+    )
+
+
+@app.post("/media/audio-stats")
+def media_audio_stats(req: MediaInfoReq) -> dict[str, Any]:
+    return media.audio_stats(req.file_path)
 
 
 @app.get("/safety/status")

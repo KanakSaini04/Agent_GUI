@@ -162,5 +162,49 @@ class TestFileQueueBridge(unittest.TestCase):
             self.assertIn("Unknown action", data_bad["error"])
 
 
+class TestMediaTool(unittest.TestCase):
+    def test_get_info_and_audio_stats_mocked(self) -> None:
+        from types import SimpleNamespace
+        from agent_gui.media import MediaTool
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            fake_video = td_path / "sample.mp4"
+            fake_video.write_bytes(b"00")
+            media = MediaTool(_make_cfg(td_path))
+
+            probe_json = json.dumps({
+                "format": {"format_name": "mov,mp4", "duration": "12.5", "size": "2048"},
+                "streams": [
+                    {"codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "avg_frame_rate": "30/1"},
+                    {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000", "channels": 2},
+                ],
+            })
+            with patch("agent_gui.media.shutil.which", return_value="ffprobe"), patch(
+                "agent_gui.media.subprocess.run",
+                return_value=SimpleNamespace(returncode=0, stdout=probe_json, stderr=""),
+            ):
+                info = media.get_info(str(fake_video))
+                self.assertTrue(info["ok"])
+                self.assertEqual(info["duration_sec"], 12.5)
+                self.assertEqual(info["video"]["width"], 1920)
+                self.assertEqual(info["video"]["fps"], 30.0)
+                self.assertEqual(info["audio"]["channels"], 2)
+
+            vol_out = "n_samples: 48000\nmean_volume: -18.4 dB\nmax_volume: -1.2 dB\n"
+            with patch("agent_gui.media.shutil.which", return_value="ffmpeg"), patch(
+                "agent_gui.media.subprocess.run",
+                return_value=SimpleNamespace(returncode=0, stdout="", stderr=vol_out),
+            ):
+                stats = media.audio_stats(str(fake_video))
+                self.assertTrue(stats["ok"])
+                self.assertEqual(stats["mean_volume_db"], -18.4)
+                self.assertEqual(stats["max_volume_db"], -1.2)
+                self.assertEqual(stats["n_samples"], 48000)
+
+            missing = media.get_info(str(td_path / "nope.mp4"))
+            self.assertFalse(missing["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -44,3 +44,5 @@ def ensure_runtime_dirs(cfg: dict[str, Any]) -> None:
     queue_dir = resolve_path(cfg.get("bridge", {}).get("queue_dir", "work/queue"))
     (queue_dir / "inbox").mkdir(parents=True, exist_ok=True)
     (queue_dir / "outbox").mkdir(parents=True, exist_ok=True)
+    media_dir = resolve_path(cfg.get("media", {}).get("output_dir", "work/media"))
+    media_dir.mkdir(parents=True, exist_ok=True)

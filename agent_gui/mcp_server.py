@@ -12,6 +12,7 @@ except ImportError:  # mcp < 2.0 fallback
 from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
+from .media import MediaTool
 from .safety import SafetyGuard
 from .terminal import TerminalTool
 
@@ -23,6 +24,7 @@ safety.start_kill_switch_listener()
 eyes = Eyes(cfg)
 hands = Hands(safety)
 terminal = TerminalTool(safety)
+media = MediaTool(cfg)
 
 mcp = MCPServer("Agent_GUI")
 
@@ -142,6 +144,34 @@ def run_cmd(command: str, cwd: str | None = None, timeout: int = 30) -> dict[str
 def open_terminal(shell: str = "powershell", cwd: str | None = None, command: str | None = None) -> dict[str, Any]:
     """Open a visible PowerShell or CMD window on the desktop. Respects dry_run and kill switch."""
     return terminal.open_terminal(shell=shell, cwd=cwd, command=command)
+
+
+@mcp.tool()
+def media_info(file_path: str) -> dict[str, Any]:
+    """Inspect local video/audio metadata (duration, resolution, FPS, codecs, channels) via ffprobe."""
+    return media.get_info(file_path)
+
+
+@mcp.tool()
+def extract_video_frames(
+    file_path: str,
+    interval_sec: float = 2.0,
+    max_frames: int = 8,
+    max_width: int = 1280,
+) -> dict[str, Any]:
+    """Extract keyframe PNG images from a local video using ffmpeg."""
+    return media.extract_frames(
+        file_path,
+        interval_sec=interval_sec,
+        max_frames=max_frames,
+        max_width=max_width,
+    )
+
+
+@mcp.tool()
+def audio_peak_stats(file_path: str) -> dict[str, Any]:
+    """Compute audio mean and peak volume (dB) for a local audio/video file via ffmpeg."""
+    return media.audio_stats(file_path)
 
 
 @mcp.tool()

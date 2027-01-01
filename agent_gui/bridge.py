@@ -18,6 +18,7 @@ from typing import Any
 from .config import resolve_path
 from .eyes import Eyes
 from .hands import Hands
+from .media import MediaTool
 from .safety import SafetyGuard
 from .terminal import TerminalTool
 
@@ -41,6 +42,9 @@ SUPPORTED_ACTIONS = (
     "hands.focus",
     "terminal.run",
     "terminal.open",
+    "media.info",
+    "media.extract_frames",
+    "media.audio_stats",
     "safety.status",
     "safety.set_dry_run",
     "safety.kill",
@@ -66,6 +70,7 @@ class FileQueueBridge:
         eyes: Eyes,
         hands: Hands,
         terminal: TerminalTool,
+        media: MediaTool | None = None,
     ) -> None:
         b_cfg = cfg.get("bridge", {})
         self.queue_dir: Path = resolve_path(b_cfg.get("queue_dir", "work/queue"))
@@ -78,6 +83,7 @@ class FileQueueBridge:
         self.eyes = eyes
         self.hands = hands
         self.terminal = terminal
+        self.media = media if media is not None else MediaTool(cfg)
 
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -203,6 +209,19 @@ class FileQueueBridge:
                 cwd=p.get("cwd"),
                 command=p.get("command"),
             )
+
+        # Media
+        if a == "media.info":
+            return self.media.get_info(str(p.get("file_path", "")))
+        if a == "media.extract_frames":
+            return self.media.extract_frames(
+                file_path=str(p.get("file_path", "")),
+                interval_sec=float(p.get("interval_sec", 2.0)),
+                max_frames=int(p.get("max_frames", 8)),
+                max_width=int(p.get("max_width", 1280)),
+            )
+        if a == "media.audio_stats":
+            return self.media.audio_stats(str(p.get("file_path", "")))
 
         # Safety & logs
         if a == "safety.status":
