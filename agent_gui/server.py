@@ -610,7 +610,7 @@ def macro_delete(name: str) -> dict[str, Any]:
 
 @app.post("/macro/replay")
 def macro_replay(req: MacroReplayReq) -> dict[str, Any]:
-    return macros.replay(req.name, bridge._dispatch, stop_on_error=req.stop_on_error)
+    return macros.replay(req.name, bridge.dispatch, stop_on_error=req.stop_on_error)
 
 
 @app.get("/safety/status")

@@ -439,7 +439,7 @@ class FileQueueBridge:
         if a == "macro.replay":
             return self.macros.replay(
                 str(p.get("name", "")),
-                self._dispatch,
+                self.dispatch,
                 stop_on_error=bool(p.get("stop_on_error", True)),
             )
 

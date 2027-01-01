@@ -424,7 +424,7 @@ def macro_replay(name: str, stop_on_error: bool = True) -> dict[str, Any]:
     from .bridge import FileQueueBridge
 
     b = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser, brain, macros)
-    return macros.replay(name, b._dispatch, stop_on_error=stop_on_error)
+    return macros.replay(name, b.dispatch, stop_on_error=stop_on_error)
 
 
 @mcp.tool()
