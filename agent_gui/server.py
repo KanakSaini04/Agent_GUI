@@ -11,6 +11,7 @@ from .config import ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
 from .safety import SafetyGuard
+from .terminal import TerminalTool
 
 cfg = load_config()
 ensure_runtime_dirs(cfg)
@@ -18,6 +19,7 @@ safety = SafetyGuard(cfg)
 safety.start_kill_switch_listener()
 eyes = Eyes(cfg)
 hands = Hands(safety)
+terminal = TerminalTool(safety)
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
 
@@ -67,6 +69,27 @@ class DryRunReq(BaseModel):
     enabled: bool
 
 
+class FindClickReq(BaseModel):
+    text: str
+    button: str = "left"
+    clicks: int = 1
+    exact: bool = False
+    match_index: int = 0
+
+
+class TerminalRunReq(BaseModel):
+    command: str
+    shell: str = "powershell"
+    cwd: str | None = None
+    timeout: int = 30
+
+
+class TerminalOpenReq(BaseModel):
+    shell: str = "powershell"
+    cwd: str | None = None
+    command: str | None = None
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     return {"ok": True, "project": "Agent_GUI", "safety": safety.status()}
@@ -102,6 +125,11 @@ def ocr(image_path: str | None = None) -> dict[str, Any]:
     return eyes.read_text_ocr(image_path=image_path)
 
 
+@app.get("/eyes/find-text")
+def find_text(query: str, image_path: str | None = None, exact: bool = False) -> dict[str, Any]:
+    return eyes.find_text(query=query, image_path=image_path, exact=exact)
+
+
 @app.post("/hands/move")
 def move_mouse(req: MoveReq) -> dict[str, Any]:
     return hands.move_mouse(req.x, req.y, duration=req.duration)
@@ -110,6 +138,26 @@ def move_mouse(req: MoveReq) -> dict[str, Any]:
 @app.post("/hands/click")
 def click(req: ClickReq) -> dict[str, Any]:
     return hands.click(x=req.x, y=req.y, button=req.button, clicks=req.clicks)
+
+
+@app.post("/hands/find-and-click")
+def find_and_click(req: FindClickReq) -> dict[str, Any]:
+    found = eyes.find_text(query=req.text, exact=req.exact)
+    if not found.get("ok"):
+        return {"executed": False, "status": "ocr_error", "query": req.text, "error": found.get("error")}
+    matches = found.get("matches", [])
+    if not matches:
+        return {"executed": False, "status": "not_found", "query": req.text, "match_count": 0}
+    idx = max(0, min(req.match_index, len(matches) - 1))
+    target = matches[idx]
+    click_res = hands.click(x=target["center_x"], y=target["center_y"], button=req.button, clicks=req.clicks)
+    return {
+        **click_res,
+        "query": req.text,
+        "match_count": len(matches),
+        "match_index": idx,
+        "target": target,
+    }
 
 
 @app.post("/hands/drag")
@@ -135,6 +183,16 @@ def hotkey(req: HotkeyReq) -> dict[str, Any]:
 @app.post("/hands/focus")
 def focus(req: FocusReq) -> dict[str, Any]:
     return hands.focus_window(title_contains=req.title_contains)
+
+
+@app.post("/terminal/run")
+def terminal_run(req: TerminalRunReq) -> dict[str, Any]:
+    return terminal.run_command(req.command, shell=req.shell, cwd=req.cwd, timeout=req.timeout)
+
+
+@app.post("/terminal/open")
+def terminal_open(req: TerminalOpenReq) -> dict[str, Any]:
+    return terminal.open_terminal(shell=req.shell, cwd=req.cwd, command=req.command)
 
 
 @app.get("/safety/status")

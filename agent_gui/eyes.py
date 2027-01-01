@@ -166,7 +166,8 @@ class Eyes:
             return {"window_title": None, "count": 0, "elements": [], "error": str(exc)}
 
     def _windows_ocr(self, image_path: str) -> dict[str, Any]:
-        """Run built-in offline Windows 11 OCR via PowerShell WinRT."""
+        """Run built-in offline Windows 11 OCR via PowerShell WinRT and return word/line boxes."""
+        import json
         import os
         import subprocess
 
@@ -198,8 +199,57 @@ try {
             $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("en-US"))
         }
         $ocrResult = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-        $lines = @($ocrResult.Lines | ForEach-Object { $_.Text })
-        [Console]::Write(($lines -join "`n"))
+        $lineItems = New-Object System.Collections.Generic.List[object]
+        $wordItems = New-Object System.Collections.Generic.List[object]
+        $plainLines = New-Object System.Collections.Generic.List[string]
+        foreach ($line in $ocrResult.Lines) {
+            $plainLines.Add($line.Text)
+            $minX = [double]::PositiveInfinity
+            $minY = [double]::PositiveInfinity
+            $maxX = 0.0
+            $maxY = 0.0
+            foreach ($w in $line.Words) {
+                $r = $w.BoundingRect
+                $lx = [int][Math]::Round($r.X)
+                $ly = [int][Math]::Round($r.Y)
+                $lw = [int][Math]::Round($r.Width)
+                $lh = [int][Math]::Round($r.Height)
+                $wordItems.Add(@{
+                    text = $w.Text
+                    left = $lx
+                    top = $ly
+                    width = $lw
+                    height = $lh
+                    center_x = [int][Math]::Round($r.X + ($r.Width / 2.0))
+                    center_y = [int][Math]::Round($r.Y + ($r.Height / 2.0))
+                })
+                if ($r.X -lt $minX) { $minX = $r.X }
+                if ($r.Y -lt $minY) { $minY = $r.Y }
+                if (($r.X + $r.Width) -gt $maxX) { $maxX = $r.X + $r.Width }
+                if (($r.Y + $r.Height) -gt $maxY) { $maxY = $r.Y + $r.Height }
+            }
+            if ($minX -ne [double]::PositiveInfinity) {
+                $ll = [int][Math]::Round($minX)
+                $lt = [int][Math]::Round($minY)
+                $lw = [int][Math]::Round($maxX - $minX)
+                $lh = [int][Math]::Round($maxY - $minY)
+                $lineItems.Add(@{
+                    text = $line.Text
+                    left = $ll
+                    top = $lt
+                    width = $lw
+                    height = $lh
+                    center_x = [int][Math]::Round(($minX + $maxX) / 2.0)
+                    center_y = [int][Math]::Round(($minY + $maxY) / 2.0)
+                })
+            }
+        }
+        $payload = @{
+            text = ($plainLines -join "`n")
+            lines = $lineItems
+            words = $wordItems
+        }
+        [Console]::Write(($payload | ConvertTo-Json -Compress -Depth 4))
     } finally {
         if ($ras) { $ras.Dispose() }
     }
@@ -220,18 +270,26 @@ try {
         )
         if proc.returncode != 0:
             raise RuntimeError((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip())
-        return {"ok": True, "engine": "windows_ocr", "text": proc.stdout.strip()}
+        data = json.loads(proc.stdout)
+        return {
+            "ok": True,
+            "engine": "windows_ocr",
+            "text": str(data.get("text", "")).strip(),
+            "lines": list(data.get("lines", []) or []),
+            "words": list(data.get("words", []) or []),
+            "image_path": str(Path(image_path).resolve()),
+        }
 
     def read_text_ocr(self, image_path: str | None = None) -> dict[str, Any]:
-        """Run offline OCR using built-in Windows 11 OCR, with pytesseract fallback."""
+        """Run offline OCR using built-in Windows 11 OCR (with bounding boxes), or pytesseract fallback."""
         if not self.ocr_enabled:
-            return {"ok": False, "text": "", "note": "OCR disabled in config.json."}
+            return {"ok": False, "text": "", "lines": [], "words": [], "note": "OCR disabled in config.json."}
         target_path = image_path
         if not target_path:
             cap = self.capture_screen(save=True, return_base64=False)
             target_path = cap["path"]
         if not target_path or not Path(target_path).exists():
-            return {"ok": False, "text": "", "error": f"Image not found: {target_path}"}
+            return {"ok": False, "text": "", "lines": [], "words": [], "error": f"Image not found: {target_path}"}
 
         try:
             return self._windows_ocr(target_path)
@@ -242,10 +300,93 @@ try {
 
                 img = Image.open(target_path)
                 text = pytesseract.image_to_string(img)
-                return {"ok": True, "engine": "tesseract", "text": text.strip()}
+                return {
+                    "ok": True,
+                    "engine": "tesseract",
+                    "text": text.strip(),
+                    "lines": [],
+                    "words": [],
+                    "image_path": str(Path(target_path).resolve()),
+                }
             except Exception as tess_exc:
                 return {
                     "ok": False,
                     "text": "",
+                    "lines": [],
+                    "words": [],
                     "error": f"windows_ocr failed: {win_exc}; tesseract fallback failed: {tess_exc}",
                 }
+
+    def find_text(self, query: str, image_path: str | None = None, exact: bool = False) -> dict[str, Any]:
+        """Find text on screen using OCR bounding boxes and return desktop coordinates."""
+        needle = (query or "").strip().lower()
+        if not needle:
+            return {"ok": False, "query": query, "count": 0, "matches": [], "error": "Query cannot be empty."}
+
+        offset_x = 0
+        offset_y = 0
+        if not image_path:
+            try:
+                bounds = self.get_screen_size()
+                offset_x = int(bounds.get("left", 0))
+                offset_y = int(bounds.get("top", 0))
+            except Exception:
+                offset_x = 0
+                offset_y = 0
+
+        ocr = self.read_text_ocr(image_path=image_path)
+        if not ocr.get("ok"):
+            return {
+                "ok": False,
+                "query": query,
+                "count": 0,
+                "matches": [],
+                "error": ocr.get("error", "OCR failed."),
+            }
+
+        is_phrase = " " in needle
+        matches: list[dict[str, Any]] = []
+
+        def _check_item(item: dict[str, Any], kind: str) -> None:
+            raw_text = str(item.get("text", "")).strip()
+            low = raw_text.lower()
+            if exact:
+                hit = low == needle
+            else:
+                hit = needle in low
+            if not hit:
+                return
+            left = int(item.get("left", 0)) + offset_x
+            top = int(item.get("top", 0)) + offset_y
+            width = int(item.get("width", 0))
+            height = int(item.get("height", 0))
+            matches.append(
+                {
+                    "text": raw_text,
+                    "kind": kind,
+                    "exact": low == needle,
+                    "left": left,
+                    "top": top,
+                    "width": width,
+                    "height": height,
+                    "center_x": int(item.get("center_x", 0)) + offset_x,
+                    "center_y": int(item.get("center_y", 0)) + offset_y,
+                }
+            )
+
+        if not is_phrase:
+            for w in ocr.get("words", []):
+                _check_item(w, "word")
+        for line in ocr.get("lines", []):
+            _check_item(line, "line")
+
+        # Prefer exact matches first, then words (tighter click target) over full lines, then shorter text.
+        matches.sort(key=lambda m: (0 if m["exact"] else 1, 0 if m["kind"] == "word" else 1, len(m["text"])))
+        return {
+            "ok": True,
+            "query": query,
+            "engine": ocr.get("engine"),
+            "count": len(matches),
+            "matches": matches,
+            "image_path": ocr.get("image_path"),
+        }

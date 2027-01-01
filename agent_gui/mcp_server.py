@@ -13,6 +13,7 @@ from .config import ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
 from .safety import SafetyGuard
+from .terminal import TerminalTool
 
 cfg = load_config()
 ensure_runtime_dirs(cfg)
@@ -20,6 +21,7 @@ safety = SafetyGuard(cfg)
 safety.start_kill_switch_listener()
 eyes = Eyes(cfg)
 hands = Hands(safety)
+terminal = TerminalTool(safety)
 
 mcp = MCPServer("Agent_GUI")
 
@@ -44,8 +46,14 @@ def list_ui_elements(limit: int = 80) -> dict[str, Any]:
 
 @mcp.tool()
 def read_screen_ocr(image_path: str | None = None) -> dict[str, Any]:
-    """Read visible screen text using optional local Tesseract OCR."""
+    """Read visible screen text with bounding boxes using built-in offline Windows 11 OCR."""
     return eyes.read_text_ocr(image_path=image_path)
+
+
+@mcp.tool()
+def find_text_on_screen(query: str, exact: bool = False) -> dict[str, Any]:
+    """Find text on screen via OCR bounding boxes and return desktop click coordinates."""
+    return eyes.find_text(query=query, exact=exact)
 
 
 @mcp.tool()
@@ -58,6 +66,33 @@ def mouse_move(x: int, y: int, duration: float = 0.2) -> dict[str, Any]:
 def mouse_click(x: int | None = None, y: int | None = None, button: str = "left", clicks: int = 1) -> dict[str, Any]:
     """Click mouse at (x, y) or current cursor position."""
     return hands.click(x=x, y=y, button=button, clicks=clicks)
+
+
+@mcp.tool()
+def find_and_click(
+    text: str,
+    button: str = "left",
+    clicks: int = 1,
+    exact: bool = False,
+    match_index: int = 0,
+) -> dict[str, Any]:
+    """Find text on screen using OCR bounding boxes and click its center. Respects dry_run and kill switch."""
+    found = eyes.find_text(query=text, exact=exact)
+    if not found.get("ok"):
+        return {"executed": False, "status": "ocr_error", "query": text, "error": found.get("error")}
+    matches = found.get("matches", [])
+    if not matches:
+        return {"executed": False, "status": "not_found", "query": text, "match_count": 0}
+    idx = max(0, min(match_index, len(matches) - 1))
+    target = matches[idx]
+    click_res = hands.click(x=target["center_x"], y=target["center_y"], button=button, clicks=clicks)
+    return {
+        **click_res,
+        "query": text,
+        "match_count": len(matches),
+        "match_index": idx,
+        "target": target,
+    }
 
 
 @mcp.tool()
@@ -88,6 +123,24 @@ def press_hotkey(keys: list[str]) -> dict[str, Any]:
 def focus_window(title_contains: str) -> dict[str, Any]:
     """Bring a window matching title_contains to the front."""
     return hands.focus_window(title_contains=title_contains)
+
+
+@mcp.tool()
+def run_powershell(command: str, cwd: str | None = None, timeout: int = 30) -> dict[str, Any]:
+    """Run a PowerShell command and return stdout/stderr/exit_code. Respects dry_run and kill switch."""
+    return terminal.run_command(command, shell="powershell", cwd=cwd, timeout=timeout)
+
+
+@mcp.tool()
+def run_cmd(command: str, cwd: str | None = None, timeout: int = 30) -> dict[str, Any]:
+    """Run a CMD command and return stdout/stderr/exit_code. Respects dry_run and kill switch."""
+    return terminal.run_command(command, shell="cmd", cwd=cwd, timeout=timeout)
+
+
+@mcp.tool()
+def open_terminal(shell: str = "powershell", cwd: str | None = None, command: str | None = None) -> dict[str, Any]:
+    """Open a visible PowerShell or CMD window on the desktop. Respects dry_run and kill switch."""
+    return terminal.open_terminal(shell=shell, cwd=cwd, command=command)
 
 
 @mcp.tool()
