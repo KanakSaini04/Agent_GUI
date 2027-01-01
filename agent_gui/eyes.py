@@ -390,3 +390,202 @@ try {
             "matches": matches,
             "image_path": ocr.get("image_path"),
         }
+
+    def wait_for_text(
+        self,
+        query: str,
+        timeout_sec: float = 10.0,
+        poll_sec: float = 0.5,
+        exact: bool = False,
+    ) -> dict[str, Any]:
+        """Poll OCR until query appears on screen or timeout_sec elapses."""
+        import time
+
+        needle = (query or "").strip()
+        if not needle:
+            return {"ok": False, "found": False, "error": "Query cannot be empty."}
+        timeout = max(0.5, min(float(timeout_sec), 120.0))
+        poll = max(0.1, min(float(poll_sec), 5.0))
+        start = time.time()
+        attempts = 0
+        last_err = None
+        while True:
+            attempts += 1
+            res = self.find_text(needle, exact=exact)
+            if res.get("ok") and res.get("count", 0) > 0:
+                return {
+                    "ok": True,
+                    "found": True,
+                    "query": needle,
+                    "attempts": attempts,
+                    "elapsed_sec": round(time.time() - start, 2),
+                    "match": res["matches"][0],
+                    "count": res["count"],
+                }
+            if not res.get("ok"):
+                last_err = res.get("error")
+            if (time.time() - start) >= timeout:
+                return {
+                    "ok": False,
+                    "found": False,
+                    "query": needle,
+                    "attempts": attempts,
+                    "elapsed_sec": round(time.time() - start, 2),
+                    "error": last_err or f"Timed out after {timeout}s waiting for '{needle}'",
+                }
+            time.sleep(poll)
+
+    def wait_for_window(
+        self,
+        title_substring: str,
+        timeout_sec: float = 10.0,
+        poll_sec: float = 0.5,
+    ) -> dict[str, Any]:
+        """Poll open windows until a title containing title_substring appears or timeout."""
+        import time
+
+        needle = (title_substring or "").strip().lower()
+        if not needle:
+            return {"ok": False, "found": False, "error": "title_substring cannot be empty."}
+        timeout = max(0.5, min(float(timeout_sec), 120.0))
+        poll = max(0.1, min(float(poll_sec), 5.0))
+        start = time.time()
+        attempts = 0
+        while True:
+            attempts += 1
+            wins = self.list_windows()
+            for w in wins:
+                title = str(w.get("title", ""))
+                if needle in title.lower():
+                    return {
+                        "ok": True,
+                        "found": True,
+                        "attempts": attempts,
+                        "elapsed_sec": round(time.time() - start, 2),
+                        "window": w,
+                    }
+            if (time.time() - start) >= timeout:
+                return {
+                    "ok": False,
+                    "found": False,
+                    "attempts": attempts,
+                    "elapsed_sec": round(time.time() - start, 2),
+                    "error": f"Timed out after {timeout}s waiting for window '{title_substring}'",
+                }
+            time.sleep(poll)
+
+    def find_image(
+        self,
+        template_path: str,
+        image_path: str | None = None,
+        threshold: float = 0.85,
+        max_matches: int = 5,
+    ) -> dict[str, Any]:
+        """Find a PNG/image template on screen (uses OpenCV if installed, otherwise Pillow)."""
+        tpl_file = Path(template_path).expanduser().resolve()
+        if not tpl_file.is_file():
+            return {"ok": False, "count": 0, "matches": [], "error": f"Template not found: {template_path}"}
+
+        offset_x = 0
+        offset_y = 0
+        target_path = image_path
+        if not target_path:
+            cap = self.capture_screen(save=True, return_base64=False)
+            target_path = cap["path"]
+            try:
+                bounds = self.get_screen_size()
+                offset_x = int(bounds.get("left", 0))
+                offset_y = int(bounds.get("top", 0))
+            except Exception:
+                offset_x = 0
+                offset_y = 0
+        src_file = Path(target_path).expanduser().resolve()
+        if not src_file.is_file():
+            return {"ok": False, "count": 0, "matches": [], "error": f"Screenshot not found: {target_path}"}
+
+        thr = max(0.1, min(float(threshold), 0.999))
+        cap_matches = max(1, min(int(max_matches), 20))
+
+        # Prefer OpenCV if available
+        try:
+            import cv2  # type: ignore
+            import numpy as np  # type: ignore
+
+            src = cv2.imread(str(src_file), cv2.IMREAD_COLOR)
+            tpl = cv2.imread(str(tpl_file), cv2.IMREAD_COLOR)
+            if src is None or tpl is None:
+                return {"ok": False, "count": 0, "matches": [], "error": "Failed to decode source or template image."}
+            th, tw = tpl.shape[:2]
+            if th > src.shape[0] or tw > src.shape[1]:
+                return {"ok": False, "count": 0, "matches": [], "error": "Template is larger than source image."}
+            res = cv2.matchTemplate(src, tpl, cv2.TM_CCOEFF_NORMED)
+            ys, xs = np.where(res >= thr)
+            scored = sorted(((float(res[y, x]), int(x), int(y)) for y, x in zip(ys, xs)), reverse=True)
+            matches: list[dict[str, Any]] = []
+            for score, x, y in scored:
+                if any(abs(x - m["left"] + offset_x) < tw // 2 and abs(y - m["top"] + offset_y) < th // 2 for m in matches):
+                    continue
+                matches.append({
+                    "score": round(score, 4),
+                    "left": x + offset_x,
+                    "top": y + offset_y,
+                    "width": int(tw),
+                    "height": int(th),
+                    "center_x": x + int(tw // 2) + offset_x,
+                    "center_y": y + int(th // 2) + offset_y,
+                })
+                if len(matches) >= cap_matches:
+                    break
+            return {"ok": True, "engine": "opencv", "count": len(matches), "matches": matches, "image_path": str(src_file)}
+        except ImportError:
+            pass
+
+        # Zero-dep Pillow fallback (sampled grayscale SAD matching)
+        try:
+            from PIL import Image
+
+            src_img = Image.open(src_file).convert("L")
+            tpl_img = Image.open(tpl_file).convert("L")
+            sw, sh = src_img.size
+            tw, th = tpl_img.size
+            if tw > sw or th > sh:
+                return {"ok": False, "count": 0, "matches": [], "error": "Template is larger than source image."}
+
+            src_px = src_img.load()
+            tpl_px = tpl_img.load()
+            step = 2 if (sw * sh > 600_000) else 1
+            sample_step_t = max(1, min(tw, th) // 16)
+            samples = [
+                (tx, ty, tpl_px[tx, ty])
+                for ty in range(0, th, sample_step_t)
+                for tx in range(0, tw, sample_step_t)
+            ]
+            max_diff = 255.0 * len(samples)
+            candidates: list[tuple[float, int, int]] = []
+            for y in range(0, sh - th + 1, step):
+                for x in range(0, sw - tw + 1, step):
+                    diff = 0
+                    for tx, ty, tv in samples:
+                        diff += abs(src_px[x + tx, y + ty] - tv)
+                    score = 1.0 - (diff / max_diff)
+                    if score >= thr:
+                        candidates.append((score, x, y))
+            candidates.sort(reverse=True)
+            matches = []
+            for score, x, y in candidates:
+                if any(abs(x + offset_x - m["left"]) < tw // 2 and abs(y + offset_y - m["top"]) < th // 2 for m in matches):
+                    continue
+                matches.append({
+                    "score": round(score, 4),
+                    "left": x + offset_x,
+                    "top": y + offset_y,
+                    "width": tw,
+                    "height": th,
+                    "center_x": x + (tw // 2) + offset_x,
+                    "center_y": y + (th // 2) + offset_y,
+                })
+                if len(matches) >= cap_matches:
+                    break
+            return {"ok": True, "engine": "pillow", "count": len(matches), "matches": matches, "image_path": str(src_file)}
+        except Exception as exc:
+            return {"ok": False, "count": 0, "matches": [], "error": str(exc)}

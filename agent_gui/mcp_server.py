@@ -271,6 +271,24 @@ def browser_close_tab(tab_id: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def browser_eval_js(expression: str, tab_id: str | None = None, await_promise: bool = True) -> dict[str, Any]:
+    """Evaluate JavaScript in a Chromium tab via CDP. Respects dry_run and kill switch."""
+    return browser.eval_js(expression, tab_id=tab_id, await_promise=await_promise)
+
+
+@mcp.tool()
+def browser_read_text(selector: str | None = None, tab_id: str | None = None, max_chars: int = 8000) -> dict[str, Any]:
+    """Read visible text from a Chromium tab body or CSS selector (read-only)."""
+    return browser.read_text(selector=selector, tab_id=tab_id, max_chars=max_chars)
+
+
+@mcp.tool()
+def browser_click_selector(selector: str, tab_id: str | None = None) -> dict[str, Any]:
+    """Scroll an element matching a CSS selector into view and click it. Respects dry_run and kill switch."""
+    return browser.click_selector(selector, tab_id=tab_id)
+
+
+@mcp.tool()
 def brain_status() -> dict[str, Any]:
     """Check whether local Ollama is running and list installed offline models."""
     return brain.status()
@@ -289,6 +307,52 @@ def brain_choose_ocr_target(goal: str, image_path: str | None = None, model: str
     if not ocr_res.get("ok"):
         return ocr_res
     return brain.choose_ocr_target(goal, ocr_res.get("lines", []), model=model, max_lines=max_lines)
+
+
+@mcp.tool()
+def brain_look(prompt: str = "Describe what you see on this screen concisely.", image_path: str | None = None, model: str | None = None) -> dict[str, Any]:
+    """Analyze a screenshot or image file offline with a local Ollama vision model (e.g., qwen2.5vl:3b)."""
+    target = image_path
+    if not target:
+        cap = eyes.capture_screen(save=True, return_base64=False)
+        target = cap["path"]
+    return brain.look(prompt, target, model=model)
+
+
+@mcp.tool()
+def wait_for_text(query: str, timeout_sec: float = 10.0, poll_sec: float = 0.5, exact: bool = False) -> dict[str, Any]:
+    """Poll OCR until query appears on screen or timeout_sec elapses."""
+    return eyes.wait_for_text(query, timeout_sec=timeout_sec, poll_sec=poll_sec, exact=exact)
+
+
+@mcp.tool()
+def wait_for_window(title_substring: str, timeout_sec: float = 10.0, poll_sec: float = 0.5) -> dict[str, Any]:
+    """Poll open windows until a title containing title_substring appears or timeout_sec elapses."""
+    return eyes.wait_for_window(title_substring, timeout_sec=timeout_sec, poll_sec=poll_sec)
+
+
+@mcp.tool()
+def find_image(template_path: str, image_path: str | None = None, threshold: float = 0.85, max_matches: int = 5) -> dict[str, Any]:
+    """Find a PNG/image template on screen (OpenCV if installed, Pillow fallback)."""
+    return eyes.find_image(template_path, image_path=image_path, threshold=threshold, max_matches=max_matches)
+
+
+@mcp.tool()
+def system_notify(title: str, message: str) -> dict[str, Any]:
+    """Show a local Windows tray balloon notification. Respects dry_run and kill switch."""
+    return system.notify(title, message)
+
+
+@mcp.tool()
+def system_volume(action: str = "mute", steps: int = 5) -> dict[str, Any]:
+    """Control Windows master volume (mute, up, down). Respects dry_run and kill switch."""
+    return system.volume(action, steps=steps)
+
+
+@mcp.tool()
+def file_search(root_dir: str = ".", pattern: str = "*", extension: str | None = None, modified_within_days: float | None = None, max_results: int = 50) -> dict[str, Any]:
+    """Search local files by glob pattern, extension, and modified age (read-only)."""
+    return system.file_search(root_dir, pattern=pattern, extension=extension, modified_within_days=modified_within_days, max_results=max_results)
 
 
 @mcp.tool()

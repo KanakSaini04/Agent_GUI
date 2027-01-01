@@ -183,3 +183,46 @@ class LocalBrain:
             }
         except Exception as exc:
             return {"ok": False, "error": f"Failed to parse model JSON: {exc}", "raw": res.get("response")}
+
+    def look(
+        self,
+        prompt: str,
+        image_path: str,
+        model: str | None = None,
+    ) -> dict[str, Any]:
+        """Analyze an image offline using a local Ollama vision model (e.g., qwen2.5vl:3b)."""
+        import base64
+        from pathlib import Path
+
+        text = (prompt or "").strip() or "Describe what you see on this screen concisely."
+        img_file = Path(image_path).expanduser().resolve()
+        if not img_file.is_file():
+            return {"ok": False, "error": f"Image not found: {image_path}"}
+
+        chosen = (model or "").strip()
+        if not chosen:
+            st = self.status()
+            if not st.get("connected"):
+                return {"ok": False, "error": st.get("error"), "hint": st.get("hint")}
+            models = st.get("models") or []
+            vision_hits = [m for m in models if any(tag in m.lower() for tag in ("vl", "vision", "llava", "moondream", "gemma3"))]
+            chosen = vision_hits[0] if vision_hits else st["selected_model"]
+
+        try:
+            encoded = base64.b64encode(img_file.read_bytes()).decode("ascii")
+            payload: dict[str, Any] = {
+                "model": chosen,
+                "prompt": text,
+                "images": [encoded],
+                "stream": False,
+            }
+            res = self._post_json("/api/generate", payload)
+            return {
+                "ok": True,
+                "model": chosen,
+                "image_path": str(img_file),
+                "response": str(res.get("response", "")).strip(),
+                "total_duration_ms": round(float(res.get("total_duration", 0)) / 1e6, 1),
+            }
+        except Exception as exc:
+            return {"ok": False, "model": chosen, "image_path": str(img_file), "error": str(exc)}

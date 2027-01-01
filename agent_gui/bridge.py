@@ -35,6 +35,9 @@ SUPPORTED_ACTIONS = (
     "eyes.elements",
     "eyes.ocr",
     "eyes.find_text",
+    "eyes.wait_for_text",
+    "eyes.wait_for_window",
+    "eyes.find_image",
     "hands.move",
     "hands.click",
     "hands.find_and_click",
@@ -52,6 +55,9 @@ SUPPORTED_ACTIONS = (
     "browser.tabs",
     "browser.open",
     "browser.close",
+    "browser.eval_js",
+    "browser.read_text",
+    "browser.click_selector",
     "clipboard.get",
     "clipboard.set",
     "system.monitors",
@@ -63,9 +69,13 @@ SUPPORTED_ACTIONS = (
     "system.event_logs",
     "system.git_status",
     "system.speak",
+    "system.notify",
+    "system.volume",
+    "files.search",
     "brain.status",
     "brain.ask",
     "brain.choose_ocr_target",
+    "brain.look",
     "safety.status",
     "safety.set_dry_run",
     "safety.kill",
@@ -161,6 +171,26 @@ class FileQueueBridge:
                 query=str(p.get("query", "")),
                 image_path=p.get("image_path"),
                 exact=bool(p.get("exact", False)),
+            )
+        if a == "eyes.wait_for_text":
+            return self.eyes.wait_for_text(
+                query=str(p.get("query", "")),
+                timeout_sec=float(p.get("timeout_sec", 10.0)),
+                poll_sec=float(p.get("poll_sec", 0.5)),
+                exact=bool(p.get("exact", False)),
+            )
+        if a == "eyes.wait_for_window":
+            return self.eyes.wait_for_window(
+                title_substring=str(p.get("title_substring", "")),
+                timeout_sec=float(p.get("timeout_sec", 10.0)),
+                poll_sec=float(p.get("poll_sec", 0.5)),
+            )
+        if a == "eyes.find_image":
+            return self.eyes.find_image(
+                template_path=str(p.get("template_path", "")),
+                image_path=p.get("image_path"),
+                threshold=float(p.get("threshold", 0.85)),
+                max_matches=int(p.get("max_matches", 5)),
             )
 
         # Hands
@@ -277,6 +307,18 @@ class FileQueueBridge:
             return self.system.git_status(str(p.get("repo_dir", ".")))
         if a == "system.speak":
             return self.system.speak(str(p.get("text", "")))
+        if a == "system.notify":
+            return self.system.notify(str(p.get("title", "Agent_GUI")), str(p.get("message", "")))
+        if a == "system.volume":
+            return self.system.volume(str(p.get("action", "mute")), steps=int(p.get("steps", 5)))
+        if a == "files.search":
+            return self.system.file_search(
+                str(p.get("root_dir", ".")),
+                pattern=str(p.get("pattern", "*")),
+                extension=p.get("extension"),
+                modified_within_days=p.get("modified_within_days"),
+                max_results=int(p.get("max_results", 50)),
+            )
 
         # Browser (local Chromium CDP)
         if a == "browser.status":
@@ -287,6 +329,23 @@ class FileQueueBridge:
             return self.browser.open_url(str(p.get("url", "")))
         if a == "browser.close":
             return self.browser.close_tab(str(p.get("tab_id", "")))
+        if a == "browser.eval_js":
+            return self.browser.eval_js(
+                str(p.get("expression", "")),
+                tab_id=p.get("tab_id"),
+                await_promise=bool(p.get("await_promise", True)),
+            )
+        if a == "browser.read_text":
+            return self.browser.read_text(
+                selector=p.get("selector"),
+                tab_id=p.get("tab_id"),
+                max_chars=int(p.get("max_chars", 8000)),
+            )
+        if a == "browser.click_selector":
+            return self.browser.click_selector(
+                str(p.get("selector", "")),
+                tab_id=p.get("tab_id"),
+            )
 
         # Local Offline Brain (Ollama)
         if a == "brain.status":
@@ -310,6 +369,16 @@ class FileQueueBridge:
                 ocr_lines=ocr_lines,
                 model=p.get("model"),
                 max_lines=int(p.get("max_lines", 80)),
+            )
+        if a == "brain.look":
+            target = p.get("image_path")
+            if not target:
+                cap = self.eyes.capture_screen(save=True, return_base64=False)
+                target = cap["path"]
+            return self.brain.look(
+                prompt=str(p.get("prompt", "Describe what you see on this screen concisely.")),
+                image_path=str(target),
+                model=p.get("model"),
             )
 
         # Safety & logs

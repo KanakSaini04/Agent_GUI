@@ -1,6 +1,6 @@
 # Agent_GUI API Reference
 
-Complete reference for the **File-Queue Bridge (44 actions)**, **FastAPI REST Server**, and **MCP Server (40 tools)**.
+Complete reference for the **File-Queue Bridge (54 actions)**, **FastAPI REST Server**, and **MCP Server (50 tools)**.
 
 Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill switch**, and `logs/actions.jsonl` auditing.
 
@@ -60,6 +60,9 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `eyes.elements` | `GET /eyes/elements` | `list_ui_elements` | No |
 | `eyes.ocr` | `GET /eyes/ocr` | `read_screen_ocr` | No |
 | `eyes.find_text` | `GET /eyes/find-text` | `find_text_on_screen` | No |
+| `eyes.wait_for_text` | `POST /eyes/wait-for-text` | `wait_for_text` | No |
+| `eyes.wait_for_window` | `POST /eyes/wait-for-window` | `wait_for_window` | No |
+| `eyes.find_image` | `POST /eyes/find-image` | `find_image` | No |
 
 ### Hands (Desktop Control)
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
@@ -93,6 +96,9 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `browser.tabs` | `GET /browser/tabs` | `browser_list_tabs` | No |
 | `browser.open` | `POST /browser/open` | `browser_open_url` | **[GUARDED]** |
 | `browser.close` | `POST /browser/close` | `browser_close_tab` | **[GUARDED]** |
+| `browser.eval_js` | `POST /browser/eval-js` | `browser_eval_js` | **[GUARDED]** |
+| `browser.read_text` | `POST /browser/read-text` | `browser_read_text` | No |
+| `browser.click_selector` | `POST /browser/click-selector` | `browser_click_selector` | **[GUARDED]** |
 
 ### LocalBrain (Offline Ollama)
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
@@ -100,6 +106,7 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `brain.status` | `GET /brain/status` | `brain_status` | No |
 | `brain.ask` | `POST /brain/ask` | `brain_ask` | No |
 | `brain.choose_ocr_target` | `POST /brain/choose-target` | `brain_choose_ocr_target` | No |
+| `brain.look` | `POST /brain/look` | `brain_look` | No |
 
 ### Clipboard & System Utilities
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
@@ -115,6 +122,9 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `system.event_logs` | `GET /system/event-logs` | `read_event_logs` | No |
 | `system.git_status` | `POST /system/git-status` | `git_status` | No |
 | `system.speak` | `POST /system/speak` | `speak` | **[GUARDED]** |
+| `system.notify` | `POST /system/notify` | `system_notify` | **[GUARDED]** |
+| `system.volume` | `POST /system/volume` | `system_volume` | **[GUARDED]** |
+| `files.search` | `POST /files/search` | `file_search` | No |
 
 ---
 

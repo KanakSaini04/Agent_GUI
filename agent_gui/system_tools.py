@@ -232,3 +232,114 @@ class SystemTools:
             return {"executed": True, "status": "ok", "length": len(msg)}
         except Exception as exc:
             return {"executed": False, "status": "error", "error": str(exc)}
+
+    # --- Windows Notification ---
+    def notify(self, title: str, message: str) -> dict[str, Any]:
+        """Show a local Windows tray balloon notification (gated by SafetyGuard)."""
+        t = (title or "Agent_GUI").strip()[:120]
+        m = (message or "").strip()[:500]
+        if not m:
+            return {"executed": False, "status": "error", "error": "Message cannot be empty."}
+        params = {"title": t, "message": m}
+        allowed, status = self.safety.check_allowed("system_notify", params)
+        if not allowed:
+            return {"executed": False, "status": status, "params": params}
+        ps = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "Add-Type -AssemblyName System.Drawing; "
+            "$n = New-Object System.Windows.Forms.NotifyIcon; "
+            "$n.Icon = [System.Drawing.SystemIcons]::Information; "
+            "$n.Visible = $true; "
+            "$n.ShowBalloonTip(4000, $env:AGENT_GUI_NOTIFY_TITLE, $env:AGENT_GUI_NOTIFY_MSG, [System.Windows.Forms.ToolTipIcon]::Info); "
+            "Start-Sleep -Milliseconds 500; "
+            "$n.Dispose()"
+        )
+        try:
+            ok, _, err = _run_ps(ps, timeout=15, env_extra={"AGENT_GUI_NOTIFY_TITLE": t, "AGENT_GUI_NOTIFY_MSG": m})
+            if not ok:
+                return {"executed": False, "status": "error", "error": err.strip()}
+            self.safety.log_action("system_notify", params, executed=True, status="ok")
+            return {"executed": True, "status": "ok", "title": t}
+        except Exception as exc:
+            return {"executed": False, "status": "error", "error": str(exc)}
+
+    # --- System Volume / Mute ---
+    def volume(self, action: str = "mute", steps: int = 5) -> dict[str, Any]:
+        """Control Windows master volume: action='mute' | 'up' | 'down' (gated by SafetyGuard)."""
+        act = (action or "").strip().lower()
+        key_map = {"mute": 173, "down": 174, "up": 175}
+        if act not in key_map:
+            return {"executed": False, "status": "error", "error": "action must be one of: mute, up, down"}
+        count = 1 if act == "mute" else max(1, min(int(steps), 50))
+        params = {"action": act, "steps": count}
+        allowed, status = self.safety.check_allowed("system_volume", params)
+        if not allowed:
+            return {"executed": False, "status": status, "params": params}
+        ch = key_map[act]
+        ps = f"$w = New-Object -ComObject WScript.Shell; 1..{count} | ForEach-Object {{ $w.SendKeys([char]{ch}) }}"
+        try:
+            ok, _, err = _run_ps(ps, timeout=15)
+            if not ok:
+                return {"executed": False, "status": "error", "error": err.strip()}
+            self.safety.log_action("system_volume", params, executed=True, status="ok")
+            return {"executed": True, "status": "ok", "action": act, "steps": count}
+        except Exception as exc:
+            return {"executed": False, "status": "error", "error": str(exc)}
+
+    # --- Fast Local File Search (read-only) ---
+    def file_search(
+        self,
+        root_dir: str,
+        pattern: str = "*",
+        extension: str | None = None,
+        modified_within_days: float | None = None,
+        max_results: int = 50,
+    ) -> dict[str, Any]:
+        """Search files under root_dir by glob pattern, extension, and modified age."""
+        import fnmatch
+        import time
+
+        root = Path(root_dir).expanduser().resolve()
+        if not root.exists() or not root.is_dir():
+            return {"ok": False, "count": 0, "files": [], "error": f"Directory not found: {root_dir}"}
+
+        pat = (pattern or "*").strip()
+        ext = None
+        if extension and extension.strip():
+            ext = extension.strip().lower()
+            if not ext.startswith("."):
+                ext = f".{ext}"
+        cutoff = None
+        if modified_within_days is not None:
+            cutoff = time.time() - (max(0.0, float(modified_within_days)) * 86400.0)
+        cap = max(1, min(int(max_results), 500))
+
+        matches: list[dict[str, Any]] = []
+        skip_dirs = {".git", ".venv", "__pycache__", "node_modules"}
+        try:
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+                for name in filenames:
+                    if ext and not name.lower().endswith(ext):
+                        continue
+                    if pat != "*" and not fnmatch.fnmatch(name.lower(), pat.lower()):
+                        continue
+                    full = Path(dirpath) / name
+                    try:
+                        st = full.stat()
+                    except OSError:
+                        continue
+                    if cutoff is not None and st.st_mtime < cutoff:
+                        continue
+                    matches.append({
+                        "path": str(full),
+                        "name": name,
+                        "size_bytes": st.st_size,
+                        "modified_ts": round(st.st_mtime, 2),
+                    })
+                    if len(matches) >= cap:
+                        return {"ok": True, "root": str(root), "count": len(matches), "truncated": True, "files": matches}
+            matches.sort(key=lambda item: item["modified_ts"], reverse=True)
+            return {"ok": True, "root": str(root), "count": len(matches), "truncated": False, "files": matches}
+        except Exception as exc:
+            return {"ok": False, "count": 0, "files": [], "error": str(exc)}

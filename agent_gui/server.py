@@ -343,6 +343,23 @@ class BrowserCloseReq(BaseModel):
     tab_id: str
 
 
+class BrowserEvalReq(BaseModel):
+    expression: str
+    tab_id: str | None = None
+    await_promise: bool = True
+
+
+class BrowserReadTextReq(BaseModel):
+    selector: str | None = None
+    tab_id: str | None = None
+    max_chars: int = 8000
+
+
+class BrowserClickSelectorReq(BaseModel):
+    selector: str
+    tab_id: str | None = None
+
+
 @app.get("/browser/status")
 def browser_status() -> dict[str, Any]:
     return browser.status()
@@ -361,6 +378,21 @@ def browser_open(req: BrowserOpenReq) -> dict[str, Any]:
 @app.post("/browser/close")
 def browser_close(req: BrowserCloseReq) -> dict[str, Any]:
     return browser.close_tab(req.tab_id)
+
+
+@app.post("/browser/eval-js")
+def browser_eval_js(req: BrowserEvalReq) -> dict[str, Any]:
+    return browser.eval_js(req.expression, tab_id=req.tab_id, await_promise=req.await_promise)
+
+
+@app.post("/browser/read-text")
+def browser_read_text(req: BrowserReadTextReq) -> dict[str, Any]:
+    return browser.read_text(selector=req.selector, tab_id=req.tab_id, max_chars=req.max_chars)
+
+
+@app.post("/browser/click-selector")
+def browser_click_selector(req: BrowserClickSelectorReq) -> dict[str, Any]:
+    return browser.click_selector(req.selector, tab_id=req.tab_id)
 
 
 class BrainAskReq(BaseModel):
@@ -393,6 +425,95 @@ def brain_choose_target(req: BrainTargetReq) -> dict[str, Any]:
     if not ocr_res.get("ok"):
         return ocr_res
     return brain.choose_ocr_target(req.goal, ocr_res.get("lines", []), model=req.model, max_lines=req.max_lines)
+
+
+class BrainLookReq(BaseModel):
+    prompt: str = "Describe what you see on this screen concisely."
+    image_path: str | None = None
+    model: str | None = None
+
+
+class WaitTextReq(BaseModel):
+    query: str
+    timeout_sec: float = 10.0
+    poll_sec: float = 0.5
+    exact: bool = False
+
+
+class WaitWindowReq(BaseModel):
+    title_substring: str
+    timeout_sec: float = 10.0
+    poll_sec: float = 0.5
+
+
+class FindImageReq(BaseModel):
+    template_path: str
+    image_path: str | None = None
+    threshold: float = 0.85
+    max_matches: int = 5
+
+
+class NotifyReq(BaseModel):
+    title: str = "Agent_GUI"
+    message: str
+
+
+class VolumeReq(BaseModel):
+    action: str = "mute"
+    steps: int = 5
+
+
+class FileSearchReq(BaseModel):
+    root_dir: str = "."
+    pattern: str = "*"
+    extension: str | None = None
+    modified_within_days: float | None = None
+    max_results: int = 50
+
+
+@app.post("/brain/look")
+def brain_look(req: BrainLookReq) -> dict[str, Any]:
+    target = req.image_path
+    if not target:
+        cap = eyes.capture_screen(save=True, return_base64=False)
+        target = cap["path"]
+    return brain.look(req.prompt, target, model=req.model)
+
+
+@app.post("/eyes/wait-for-text")
+def eyes_wait_for_text(req: WaitTextReq) -> dict[str, Any]:
+    return eyes.wait_for_text(req.query, timeout_sec=req.timeout_sec, poll_sec=req.poll_sec, exact=req.exact)
+
+
+@app.post("/eyes/wait-for-window")
+def eyes_wait_for_window(req: WaitWindowReq) -> dict[str, Any]:
+    return eyes.wait_for_window(req.title_substring, timeout_sec=req.timeout_sec, poll_sec=req.poll_sec)
+
+
+@app.post("/eyes/find-image")
+def eyes_find_image(req: FindImageReq) -> dict[str, Any]:
+    return eyes.find_image(req.template_path, image_path=req.image_path, threshold=req.threshold, max_matches=req.max_matches)
+
+
+@app.post("/system/notify")
+def system_notify(req: NotifyReq) -> dict[str, Any]:
+    return system.notify(req.title, req.message)
+
+
+@app.post("/system/volume")
+def system_volume(req: VolumeReq) -> dict[str, Any]:
+    return system.volume(req.action, steps=req.steps)
+
+
+@app.post("/files/search")
+def files_search(req: FileSearchReq) -> dict[str, Any]:
+    return system.file_search(
+        req.root_dir,
+        pattern=req.pattern,
+        extension=req.extension,
+        modified_within_days=req.modified_within_days,
+        max_results=req.max_results,
+    )
 
 
 @app.get("/safety/status")

@@ -217,6 +217,93 @@ class TestBrowserBridge(unittest.TestCase):
             self.assertEqual(b.open_url("https://example.com")["status"], "dry_run")
             self.assertEqual(b.close_tab("")["status"], "error")
             self.assertEqual(b.close_tab("TAB_1")["status"], "dry_run")
+            self.assertEqual(b.eval_js("")["status"], "error")
+            self.assertEqual(b.eval_js("document.title")["status"], "dry_run")
+            self.assertEqual(b.click_selector("")["status"], "error")
+            self.assertEqual(b.click_selector("#submit")["status"], "dry_run")
+
+    def test_dom_cdp_mocked(self) -> None:
+        from agent_gui.browser import BrowserBridge
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = _make_cfg(Path(td), dry_run=False)
+            b = BrowserBridge(cfg, SafetyGuard(cfg))
+            fake_tab = {"id": "T1", "title": "Demo", "url": "https://example.com", "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/T1"}
+
+            with patch.object(b, "_resolve_tab", return_value=fake_tab), patch(
+                "agent_gui.browser._cdp_call",
+                return_value={"id": 1, "result": {"result": {"type": "string", "value": "Demo"}}},
+            ):
+                ev = b.eval_js("document.title")
+                self.assertTrue(ev["executed"])
+                self.assertEqual(ev["status"], "ok")
+                self.assertEqual(ev["value"], "Demo")
+
+            with patch.object(b, "_resolve_tab", return_value=fake_tab), patch(
+                "agent_gui.browser._cdp_call",
+                return_value={"id": 1, "result": {"result": {"type": "object", "value": {"found": True, "title": "Demo", "url": "https://example.com", "length": 11, "truncated": False, "text": "Hello World"}}}},
+            ):
+                rt = b.read_text()
+                self.assertTrue(rt["ok"])
+                self.assertEqual(rt["text"], "Hello World")
+
+            with patch.object(b, "_resolve_tab", return_value=fake_tab), patch(
+                "agent_gui.browser._cdp_call",
+                return_value={"id": 1, "result": {"result": {"type": "object", "value": {"clicked": True, "tag": "BUTTON", "text": "Save"}}}},
+            ):
+                ck = b.click_selector("button.save")
+                self.assertTrue(ck["executed"])
+                self.assertEqual(ck["status"], "ok")
+                self.assertTrue(ck["clicked"])
+
+
+class TestNewOfflineTools(unittest.TestCase):
+    def test_wait_helpers_and_find_image_and_system_tools(self) -> None:
+        from PIL import Image, ImageDraw
+        from agent_gui.system_tools import SystemTools
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            cfg = _make_cfg(td_path, dry_run=True)
+            eyes = Eyes(cfg)
+            sys_tools = SystemTools(SafetyGuard(cfg))
+
+            # wait_for_text / wait_for_window mocked
+            with patch.object(eyes, "find_text", return_value={"ok": True, "count": 1, "matches": [{"text": "Ready", "center_x": 10, "center_y": 20}]}):
+                wt = eyes.wait_for_text("Ready", timeout_sec=1.0, poll_sec=0.1)
+                self.assertTrue(wt["found"])
+                self.assertEqual(wt["match"]["text"], "Ready")
+
+            with patch.object(eyes, "list_windows", return_value=[{"title": "Brave Browser"}]):
+                ww = eyes.wait_for_window("brave", timeout_sec=1.0, poll_sec=0.1)
+                self.assertTrue(ww["found"])
+                self.assertIn("Brave", ww["window"]["title"])
+
+            # find_image (Pillow fallback)
+            src_img = Image.new("RGB", (80, 60), (20, 20, 20))
+            draw = ImageDraw.Draw(src_img)
+            draw.rectangle([30, 20, 49, 39], fill=(240, 240, 240))
+            src_path = td_path / "src.png"
+            tpl_path = td_path / "tpl.png"
+            src_img.save(src_path)
+            src_img.crop((30, 20, 50, 40)).save(tpl_path)
+            fi = eyes.find_image(str(tpl_path), image_path=str(src_path), threshold=0.95)
+            self.assertTrue(fi["ok"])
+            self.assertGreaterEqual(fi["count"], 1)
+
+            # notify / volume dry_run & validation
+            self.assertEqual(sys_tools.notify("Hi", "")["status"], "error")
+            self.assertEqual(sys_tools.notify("Hi", "Test")["status"], "dry_run")
+            self.assertEqual(sys_tools.volume("loud")["status"], "error")
+            self.assertEqual(sys_tools.volume("mute")["status"], "dry_run")
+
+            # file_search
+            (td_path / "alpha.py").write_text("x=1", encoding="utf-8")
+            (td_path / "beta.txt").write_text("hi", encoding="utf-8")
+            fs = sys_tools.file_search(str(td_path), extension="py")
+            self.assertTrue(fs["ok"])
+            self.assertEqual(fs["count"], 1)
+            self.assertEqual(fs["files"][0]["name"], "alpha.py")
 
 
 if __name__ == "__main__":

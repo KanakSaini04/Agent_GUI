@@ -2,7 +2,7 @@
 
 Local-first, zero-cost Windows 11 **Eyes + Hands + Terminal + Media + Browser + LocalBrain + Safety** toolkit for AI agents. Built by **Kanak Saini**.
 
-Agent_GUI exposes **44 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **40 MCP tools** for local AI clients (Claude Code, Cline, etc.).
+Agent_GUI exposes **54 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **50 MCP tools** for local AI clients (Claude Code, Cline, etc.).
 
 ## Features
 
@@ -10,7 +10,7 @@ Agent_GUI exposes **44 actions** via a **File-Queue Bridge** (zero HTTP URLs nee
 - **Hands (`agent_gui/hands.py`)** — Mouse move/click/drag/scroll, `find_and_click(text)`, typing, hotkeys, and window focusing, all gated by `SafetyGuard`.
 - **Terminal (`agent_gui/terminal.py`)** — Guarded PowerShell and CMD command execution (UTF-8, timeouts, 16k char output cap) plus visible interactive console spawning.
 - **Media (`agent_gui/media.py`)** — Local `ffprobe`/`ffmpeg` video & audio metadata, keyframe PNG extraction, and `volumedetect` mean/peak dB stats.
-- **Browser (`agent_gui/browser.py`)** — Priority browser launcher (**Brave → Chrome → Edge → Firefox**) plus zero-dependency Chromium DevTools (CDP) bridge (`127.0.0.1:9222`) to check status, list tabs, open URLs, and close tabs.
+- **Browser (`agent_gui/browser.py`)** — Priority browser launcher (**Brave → Chrome → Edge → Firefox**) plus zero-dependency Chromium DevTools (CDP HTTP + WebSocket) bridge (`127.0.0.1:9222`) for status, tabs, open/close, `eval_js`, `read_text`, and `click_selector`.
 - **LocalBrain (`agent_gui/local_brain.py`)** — Auto-started local **Ollama** client (`phi4-mini:3.8b` default, `127.0.0.1:11434`) for offline OCR target selection and zero-cloud-token prompts.
 - **System Tools (`agent_gui/system_tools.py`)** — Clipboard read/write, multi-monitor list, exact RGB/Hex pixel picker, screenshot diff verification, process list/kill, system stats, Windows Event Log reader, git status helper, and offline Windows TTS (`System.Speech`).
 - **Safety (`agent_gui/safety.py`)** — `dry_run: true` by default, top-left PyAutoGUI fail-safe, global **`F12` kill switch**, and persistent JSONL audit log (`logs/actions.jsonl`).
@@ -33,7 +33,7 @@ cd C:\Users\kanak\Music\Agent_GUI
 ## Documentation
 
 - [User Manual](docs/USER_MANUAL.md) — Step-by-step setup, daily operation, pulling into any project, browser remote debugging, and troubleshooting.
-- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **44 File-Queue actions**, **FastAPI endpoints**, and **40 MCP tools**.
+- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **54 File-Queue actions**, **FastAPI endpoints**, and **50 MCP tools**.
 - [Security Policy](SECURITY.md) — Threat model, safety guarantees, local-only binding, and responsible disclosure.
 - [Contributing Guide](CONTRIBUTING.md) — Development workflow, architecture conventions, and test instructions.
 - [Changelog](CHANGELOG.md) — Release history.
@@ -55,7 +55,7 @@ Agent_GUI/
 │   ├── eyes.py          # Screenshots, windows, UIA, offline Windows 11 OCR
 │   ├── hands.py         # Guarded mouse, keyboard, and window focus
 │   ├── local_brain.py   # Auto-started local Ollama client (offline LLM)
-│   ├── mcp_server.py    # MCP stdio server (40 tools)
+│   ├── mcp_server.py    # MCP stdio server (50 tools)
 │   ├── media.py         # ffmpeg/ffprobe video & audio analysis
 │   ├── safety.py        # dry_run, F12 kill switch, JSONL audit log
 │   ├── server.py        # FastAPI server + /dashboard live UI
