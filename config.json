@@ -1,0 +1,18 @@
+{
+  "project_name": "Agent_GUI",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "safety": {
+    "dry_run": true,
+    "pyautogui_failsafe": true,
+    "kill_switch_hotkey": "f12",
+    "action_pause_sec": 0.15,
+    "log_file": "logs/actions.jsonl"
+  },
+  "eyes": {
+    "capture_dir": "work/captures",
+    "default_monitor": 1,
+    "max_ui_elements": 80,
+    "ocr_enabled": true
+  }
+}

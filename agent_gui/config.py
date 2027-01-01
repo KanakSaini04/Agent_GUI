@@ -1,0 +1,28 @@
+"""Configuration and directory helpers for Agent_GUI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = PROJECT_ROOT / "config.json"
+
+
+def load_config(path: Path | None = None) -> dict[str, Any]:
+    cfg_path = path or CONFIG_PATH
+    with cfg_path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def resolve_path(rel_or_abs: str | Path) -> Path:
+    p = Path(rel_or_abs)
+    return p if p.is_absolute() else PROJECT_ROOT / p
+
+
+def ensure_runtime_dirs(cfg: dict[str, Any]) -> None:
+    log_path = resolve_path(cfg.get("safety", {}).get("log_file", "logs/actions.jsonl"))
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    cap_dir = resolve_path(cfg.get("eyes", {}).get("capture_dir", "work/captures"))
+    cap_dir.mkdir(parents=True, exist_ok=True)
