@@ -8,11 +8,40 @@ Respects SafetyGuard for mutating browser actions (open/close).
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 from .safety import SafetyGuard
+
+_BROWSER_CANDIDATES: dict[str, list[str]] = {
+    "brave": [
+        r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"%ProgramFiles(x86)%\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"%LocalAppData%\BraveSoftware\Brave-Browser\Application\brave.exe",
+        "brave",
+    ],
+    "chrome": [
+        r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+        r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+        r"%LocalAppData%\Google\Chrome\Application\chrome.exe",
+        "chrome",
+    ],
+    "edge": [
+        r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+        r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+        "msedge",
+    ],
+    "firefox": [
+        r"%ProgramFiles%\Mozilla Firefox\firefox.exe",
+        r"%ProgramFiles(x86)%\Mozilla Firefox\firefox.exe",
+        "firefox",
+    ],
+}
 
 
 class BrowserBridge:
@@ -23,7 +52,45 @@ class BrowserBridge:
         self.debug_host: str = str(b_cfg.get("debug_host", "127.0.0.1"))
         self.debug_port: int = int(b_cfg.get("debug_port", 9222))
         self.timeout_sec: float = float(b_cfg.get("timeout_sec", 5.0))
+        self.priority: list[str] = [str(x).lower() for x in b_cfg.get("priority", ["brave", "chrome", "edge", "firefox"])]
         self.safety = safety
+
+    def find_preferred_browser(self) -> tuple[str | None, str | None]:
+        """Return (browser_name, executable_path) following configured priority."""
+        for name in self.priority:
+            for candidate in _BROWSER_CANDIDATES.get(name, [name]):
+                expanded = os.path.expandvars(candidate)
+                if Path(expanded).is_file():
+                    return name, expanded
+                found = shutil.which(expanded)
+                if found:
+                    return name, found
+        return None, None
+
+    def launch_browser(self, url: str | None = None, remote_debugging: bool = False) -> dict[str, Any]:
+        """Launch the highest-priority installed browser (Brave -> Chrome -> Edge -> Firefox)."""
+        name, exe = self.find_preferred_browser()
+        if not name or not exe:
+            return {"executed": False, "status": "error", "error": f"No supported browser found in priority: {self.priority}"}
+        target = (url or "").strip() or None
+        if target and not target.startswith(("http://", "https://")):
+            return {"executed": False, "status": "error", "error": "URL must start with http:// or https://"}
+        params = {"browser": name, "url": target, "remote_debugging": bool(remote_debugging)}
+        allowed, status = self.safety.check_allowed("browser_launch", params)
+        if not allowed:
+            return {"executed": False, "status": status, "params": params}
+        args = [exe]
+        if remote_debugging and name in ("brave", "chrome", "edge"):
+            args.append(f"--remote-debugging-port={self.debug_port}")
+        if target:
+            args.append(target)
+        try:
+            proc = subprocess.Popen(args)
+            self.safety.log_action("browser_launch", params, executed=True, status="ok", result={"pid": proc.pid, "exe": exe})
+            return {"executed": True, "status": "ok", "browser": name, "exe": exe, "pid": proc.pid}
+        except Exception as exc:
+            self.safety.log_action("browser_launch", params, executed=False, status="error", result={"error": str(exc)})
+            return {"executed": False, "status": "error", "error": str(exc)}
 
     @property
     def base_url(self) -> str:

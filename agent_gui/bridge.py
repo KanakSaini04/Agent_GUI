@@ -19,6 +19,7 @@ from .browser import BrowserBridge
 from .config import resolve_path
 from .eyes import Eyes
 from .hands import Hands
+from .local_brain import LocalBrain
 from .media import MediaTool
 from .safety import SafetyGuard
 from .system_tools import SystemTools
@@ -62,6 +63,9 @@ SUPPORTED_ACTIONS = (
     "system.event_logs",
     "system.git_status",
     "system.speak",
+    "brain.status",
+    "brain.ask",
+    "brain.choose_ocr_target",
     "safety.status",
     "safety.set_dry_run",
     "safety.kill",
@@ -90,6 +94,7 @@ class FileQueueBridge:
         media: MediaTool | None = None,
         system: SystemTools | None = None,
         browser: BrowserBridge | None = None,
+        brain: LocalBrain | None = None,
     ) -> None:
         b_cfg = cfg.get("bridge", {})
         self.queue_dir: Path = resolve_path(b_cfg.get("queue_dir", "work/queue"))
@@ -105,6 +110,7 @@ class FileQueueBridge:
         self.media = media if media is not None else MediaTool(cfg)
         self.system = system if system is not None else SystemTools(safety)
         self.browser = browser if browser is not None else BrowserBridge(cfg, safety)
+        self.brain = brain if brain is not None else LocalBrain(cfg)
 
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -281,6 +287,30 @@ class FileQueueBridge:
             return self.browser.open_url(str(p.get("url", "")))
         if a == "browser.close":
             return self.browser.close_tab(str(p.get("tab_id", "")))
+
+        # Local Offline Brain (Ollama)
+        if a == "brain.status":
+            return self.brain.status()
+        if a == "brain.ask":
+            return self.brain.ask(
+                prompt=str(p.get("prompt", "")),
+                system=p.get("system"),
+                model=p.get("model"),
+                json_mode=bool(p.get("json_mode", False)),
+            )
+        if a == "brain.choose_ocr_target":
+            ocr_lines = p.get("ocr_lines")
+            if ocr_lines is None:
+                ocr_res = self.eyes.read_text_ocr(image_path=p.get("image_path"))
+                if not ocr_res.get("ok"):
+                    return ocr_res
+                ocr_lines = ocr_res.get("lines", [])
+            return self.brain.choose_ocr_target(
+                goal=str(p.get("goal", "")),
+                ocr_lines=ocr_lines,
+                model=p.get("model"),
+                max_lines=int(p.get("max_lines", 80)),
+            )
 
         # Safety & logs
         if a == "safety.status":

@@ -13,6 +13,7 @@ from .browser import BrowserBridge
 from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
+from .local_brain import LocalBrain
 from .media import MediaTool
 from .safety import SafetyGuard
 from .system_tools import SystemTools
@@ -29,7 +30,8 @@ terminal = TerminalTool(safety)
 media = MediaTool(cfg)
 system = SystemTools(safety)
 browser = BrowserBridge(cfg, safety)
-bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser)
+brain = LocalBrain(cfg)
+bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser, brain)
 bridge.start()
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
@@ -99,6 +101,30 @@ class TerminalOpenReq(BaseModel):
     shell: str = "powershell"
     cwd: str | None = None
     command: str | None = None
+
+
+@app.get("/", response_class=HTMLResponse)
+def root() -> str:
+    return """
+    <html>
+        <head><title>Agent_GUI Server</title></head>
+        <body style="font-family: Arial, sans-serif; margin: 40px; background: #f4f6f9; color: #333;">
+            <div style="max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+                <h1 style="color: #2563eb;">🤖 Agent_GUI Server is Running</h1>
+                <p>Welcome to the local FastAPI bridge for Agent_GUI (Eyes, Hands, Terminal, Media, System Tools, and Safety).</p>
+                <h3>Quick Links:</h3>
+                <ul>
+                    <li><a href="/docs" target="_blank">Interactive API Docs (Swagger UI)</a></li>
+                    <li><a href="/health" target="_blank">Health Check (/health)</a></li>
+                    <li><a href="/eyes/capture" target="_blank">Capture Screen (/eyes/capture)</a></li>
+                    <li><a href="/safety/status" target="_blank">Safety Status (/safety/status)</a></li>
+                </ul>
+                <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;">
+                <p style="font-size: 0.9em; color: #6b7280;">Agent_GUI is active and gated by SafetyGuard.</p>
+            </div>
+        </body>
+    </html>
+    """
 
 
 @app.get("/health")
@@ -335,6 +361,38 @@ def browser_open(req: BrowserOpenReq) -> dict[str, Any]:
 @app.post("/browser/close")
 def browser_close(req: BrowserCloseReq) -> dict[str, Any]:
     return browser.close_tab(req.tab_id)
+
+
+class BrainAskReq(BaseModel):
+    prompt: str
+    system: str | None = None
+    model: str | None = None
+    json_mode: bool = False
+
+
+class BrainTargetReq(BaseModel):
+    goal: str
+    image_path: str | None = None
+    model: str | None = None
+    max_lines: int = 80
+
+
+@app.get("/brain/status")
+def brain_status() -> dict[str, Any]:
+    return brain.status()
+
+
+@app.post("/brain/ask")
+def brain_ask(req: BrainAskReq) -> dict[str, Any]:
+    return brain.ask(req.prompt, system=req.system, model=req.model, json_mode=req.json_mode)
+
+
+@app.post("/brain/choose-target")
+def brain_choose_target(req: BrainTargetReq) -> dict[str, Any]:
+    ocr_res = eyes.read_text_ocr(image_path=req.image_path)
+    if not ocr_res.get("ok"):
+        return ocr_res
+    return brain.choose_ocr_target(req.goal, ocr_res.get("lines", []), model=req.model, max_lines=req.max_lines)
 
 
 @app.get("/safety/status")

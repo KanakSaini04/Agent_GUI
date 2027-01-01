@@ -13,6 +13,7 @@ from .browser import BrowserBridge
 from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
+from .local_brain import LocalBrain
 from .media import MediaTool
 from .safety import SafetyGuard
 from .system_tools import SystemTools
@@ -29,6 +30,7 @@ terminal = TerminalTool(safety)
 media = MediaTool(cfg)
 system = SystemTools(safety)
 browser = BrowserBridge(cfg, safety)
+brain = LocalBrain(cfg)
 
 mcp = MCPServer("Agent_GUI")
 
@@ -266,6 +268,27 @@ def browser_open_url(url: str) -> dict[str, Any]:
 def browser_close_tab(tab_id: str) -> dict[str, Any]:
     """Close an open browser tab by ID. Respects dry_run and kill switch."""
     return browser.close_tab(tab_id)
+
+
+@mcp.tool()
+def brain_status() -> dict[str, Any]:
+    """Check whether local Ollama is running and list installed offline models."""
+    return brain.status()
+
+
+@mcp.tool()
+def brain_ask(prompt: str, system: str | None = None, model: str | None = None, json_mode: bool = False) -> dict[str, Any]:
+    """Ask the local offline Ollama model a question (0 cloud tokens)."""
+    return brain.ask(prompt, system=system, model=model, json_mode=json_mode)
+
+
+@mcp.tool()
+def brain_choose_ocr_target(goal: str, image_path: str | None = None, model: str | None = None, max_lines: int = 80) -> dict[str, Any]:
+    """Use the local offline Ollama model to choose the best OCR element matching goal."""
+    ocr_res = eyes.read_text_ocr(image_path=image_path)
+    if not ocr_res.get("ok"):
+        return ocr_res
+    return brain.choose_ocr_target(goal, ocr_res.get("lines", []), model=model, max_lines=max_lines)
 
 
 @mcp.tool()

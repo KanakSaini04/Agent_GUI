@@ -14,5 +14,18 @@
     "default_monitor": 1,
     "max_ui_elements": 80,
     "ocr_enabled": true
+  },
+  "browser": {
+    "priority": ["brave", "chrome", "edge", "firefox"],
+    "debug_host": "127.0.0.1",
+    "debug_port": 9222,
+    "timeout_sec": 5.0
+  },
+  "ollama": {
+    "auto_start": true,
+    "host": "127.0.0.1",
+    "port": 11434,
+    "model": "qwen2.5vl:3b",
+    "timeout_sec": 45.0
   }
 }
