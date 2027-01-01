@@ -184,6 +184,9 @@ Optional keys supported across modules (all have safe defaults):
     "port": 11434,
     "model": "phi4-mini:3.8b",
     "timeout_sec": 120.0
+  },
+  "macros": {
+    "dir": "work/macros"
   }
 }
 ```

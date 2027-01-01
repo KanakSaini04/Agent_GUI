@@ -82,3 +82,7 @@ Agent_GUI/
 - Virtual environment with `requirements.txt` installed
 - Optional: `ffmpeg` / `ffprobe` on `PATH` for `agent_gui/media.py`
 - Optional: Brave/Chrome/Edge launched with `--remote-debugging-port=9222` for `agent_gui/browser.py`
+
+## License
+
+Copyright (c) 2027 **Kanak Saini**. Licensed for **personal and educational (non-commercial) use only** — see [LICENSE](LICENSE) for details.
