@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from .bridge import FileQueueBridge
+from .browser import BrowserBridge
 from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
@@ -27,7 +28,8 @@ hands = Hands(safety)
 terminal = TerminalTool(safety)
 media = MediaTool(cfg)
 system = SystemTools(safety)
-bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system)
+browser = BrowserBridge(cfg, safety)
+bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser)
 bridge.start()
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
@@ -305,6 +307,34 @@ def system_git_status(req: GitStatusReq) -> dict[str, Any]:
 @app.post("/system/speak")
 def system_speak(req: TextReq) -> dict[str, Any]:
     return system.speak(req.text)
+
+
+class BrowserOpenReq(BaseModel):
+    url: str
+
+
+class BrowserCloseReq(BaseModel):
+    tab_id: str
+
+
+@app.get("/browser/status")
+def browser_status() -> dict[str, Any]:
+    return browser.status()
+
+
+@app.get("/browser/tabs")
+def browser_tabs() -> dict[str, Any]:
+    return browser.list_tabs()
+
+
+@app.post("/browser/open")
+def browser_open(req: BrowserOpenReq) -> dict[str, Any]:
+    return browser.open_url(req.url)
+
+
+@app.post("/browser/close")
+def browser_close(req: BrowserCloseReq) -> dict[str, Any]:
+    return browser.close_tab(req.tab_id)
 
 
 @app.get("/safety/status")

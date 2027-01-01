@@ -206,5 +206,18 @@ class TestMediaTool(unittest.TestCase):
             self.assertFalse(missing["ok"])
 
 
+class TestBrowserBridge(unittest.TestCase):
+    def test_dry_run_and_validation(self) -> None:
+        from agent_gui.browser import BrowserBridge
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg = _make_cfg(Path(td), dry_run=True)
+            b = BrowserBridge(cfg, SafetyGuard(cfg))
+            self.assertEqual(b.open_url("ftp://bad.local")["status"], "error")
+            self.assertEqual(b.open_url("https://example.com")["status"], "dry_run")
+            self.assertEqual(b.close_tab("")["status"], "error")
+            self.assertEqual(b.close_tab("TAB_1")["status"], "dry_run")
+
+
 if __name__ == "__main__":
     unittest.main()

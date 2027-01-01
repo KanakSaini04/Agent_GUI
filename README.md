@@ -1,38 +1,81 @@
 # Agent_GUI
 
-Local-first **Eyes + Hands + Safety + FastAPI/MCP Bridge** for Windows 11 AI agents.
-Built by **Kanak** — zero-cost, open-source, runs completely on your PC.
+Local-first, zero-cost Windows 11 **Eyes + Hands + Terminal + Media + Browser + Safety** toolkit for AI agents. Built by **Kanak Saini**.
 
-## Modules
-- **Eyes (`agent_gui/eyes.py`)**: Fast screenshots (`mss`), active window info, Windows UI Automation element tree (`pywinauto`), and optional local OCR (`pytesseract`).
-- **Hands (`agent_gui/hands.py`)**: Mouse move/click/double-click/right-click/drag/scroll, keyboard typing, hotkeys, and window focus (`pyautogui`).
-- **Safety (`agent_gui/safety.py`)**: `dry_run` preview mode (ON by default), PyAutoGUI top-left corner fail-safe, `F12` kill-switch hotkey, screen bounds check, and JSONL action log (`logs/actions.jsonl`).
-- **Bridge**:
-  - **FastAPI REST Server (`run_server.py`)** at `127.0.0.1:8765`
-  - **MCP Server (`agent_gui/mcp_server.py`)** over stdio for MCP-compatible AI agents.
+Agent_GUI exposes **41 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **37 MCP tools** for local AI clients (Claude Code, Cline, etc.).
 
-## Setup (Windows PowerShell)
+## Features
+
+- **Eyes (`agent_gui/eyes.py`)** — Fast `mss` screenshots, active window & window list (`pygetwindow`), Windows UI Automation tree (`pywinauto`), built-in offline **Windows 11 OCR** (`Windows.Media.Ocr.OcrEngine`) returning word & line bounding boxes, and `find_text()` desktop coordinate lookup.
+- **Hands (`agent_gui/hands.py`)** — Mouse move/click/drag/scroll, `find_and_click(text)`, typing, hotkeys, and window focusing, all gated by `SafetyGuard`.
+- **Terminal (`agent_gui/terminal.py`)** — Guarded PowerShell and CMD command execution (UTF-8, timeouts, 16k char output cap) plus visible interactive console spawning.
+- **Media (`agent_gui/media.py`)** — Local `ffprobe`/`ffmpeg` video & audio metadata, keyframe PNG extraction, and `volumedetect` mean/peak dB stats.
+- **Browser (`agent_gui/browser.py`)** — Zero-dependency Chromium DevTools (CDP) bridge for Brave/Chrome/Edge (`127.0.0.1:9222`) to check status, list tabs, open URLs, and close tabs.
+- **System Tools (`agent_gui/system_tools.py`)** — Clipboard read/write, multi-monitor list, exact RGB/Hex pixel picker, screenshot diff verification, process list/kill, system stats, Windows Event Log reader, git status helper, and offline Windows TTS (`System.Speech`).
+- **Safety (`agent_gui/safety.py`)** — `dry_run: true` by default, top-left PyAutoGUI fail-safe, global **`F12` kill switch**, and persistent JSONL audit log (`logs/actions.jsonl`).
+- **High-DPI Awareness (`agent_gui/config.py`)** — Declares `PROCESS_PER_MONITOR_DPI_AWARE` at startup so screenshot pixels and click coordinates align 1:1 on scaled displays.
+- **Live Dashboard (`GET /dashboard`)** — Built-in web UI with live screen preview, `DRY RUN` / `LIVE` / `KILLED` badge, Dry-Run toggle, emergency Kill/Reset buttons, and live action log stream.
+- **File-Queue Bridge (`agent_gui/bridge.py`)** — Pull `Agent_GUI` into any project folder and start `run_server.py` once: any agent with file access can send commands via `work/queue/inbox/*.json` and read responses from `work/queue/outbox/*.json`.
+
+## Quick Start
+
 ```powershell
 cd C:\Users\kanak\Music\Agent_GUI
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-## Run
-```powershell
-# Quick CLI test (safe dry-run by default)
-.\.venv\Scripts\python.exe cli.py eyes window
-.\.venv\Scripts\python.exe cli.py eyes elements --limit 20
-.\.venv\Scripts\python.exe cli.py eyes capture
-
-# Start local FastAPI server (open 127.0.0.1:8765/docs)
 .\.venv\Scripts\python.exe run_server.py
-
-# Start MCP stdio server
-.\.venv\Scripts\python.exe -m agent_gui.mcp_server
 ```
 
-## Safety
-- `dry_run` starts **`true`** in `config.json`. Actions are validated and logged without touching your mouse or keyboard.
-- Flip live control via `POST /safety/dry-run` (`{"enabled": false}`) or edit `config.json`.
-- Press **`F12`** (or slam mouse to top-left corner `(0, 0)`) to trigger the emergency stop anytime.
+- **FastAPI server:** local host `127.0.0.1`, port `8765`
+- **Live dashboard:** path `/dashboard` on the running server
+- **File-Queue Bridge:** `work/queue/inbox/` → `work/queue/outbox/` (heartbeat: `work/queue/status.json`)
+- **MCP server (stdio):** `.\.venv\Scripts\python.exe -m agent_gui.mcp_server`
+
+## Documentation
+
+- [User Manual](docs/USER_MANUAL.md) — Step-by-step setup, daily operation, pulling into any project, browser remote debugging, and troubleshooting.
+- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **41 File-Queue actions**, **FastAPI endpoints**, and **37 MCP tools**.
+- [Security Policy](SECURITY.md) — Threat model, safety guarantees, local-only binding, and responsible disclosure.
+- [Contributing Guide](CONTRIBUTING.md) — Development workflow, architecture conventions, and test instructions.
+- [Changelog](CHANGELOG.md) — Release history.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+## Project Layout
+
+```text
+Agent_GUI/
+├── agent_gui/
+│   ├── bridge.py        # File-Queue Bridge (inbox/outbox JSON watcher)
+│   ├── browser.py       # Local Chromium CDP bridge
+│   ├── config.py        # Config loader, runtime dirs, High-DPI awareness
+│   ├── eyes.py          # Screenshots, windows, UIA, offline Windows 11 OCR
+│   ├── hands.py         # Guarded mouse, keyboard, and window focus
+│   ├── mcp_server.py    # MCP stdio server (37 tools)
+│   ├── media.py         # ffmpeg/ffprobe video & audio analysis
+│   ├── safety.py        # dry_run, F12 kill switch, JSONL audit log
+│   ├── server.py        # FastAPI server + /dashboard live UI
+│   ├── system_tools.py  # Clipboard, monitors, pixel, diff, processes, TTS, git
+│   └── terminal.py      # Guarded PowerShell & CMD execution
+├── docs/
+│   ├── API_REFERENCE.md
+│   └── USER_MANUAL.md
+├── tests/
+│   └── test_agent_gui.py
+├── cli.py               # Quick local CLI helper
+├── config.json          # Host, port, safety, eyes, and optional overrides
+├── run_server.py        # Main desktop server launcher
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── SECURITY.md
+```
+
+## Requirements
+
+- Windows 11 (64-bit)
+- Python 3.10+ (tested on Python 3.12.10)
+- Virtual environment with `requirements.txt` installed
+- Optional: `ffmpeg` / `ffprobe` on `PATH` for `agent_gui/media.py`
+- Optional: Brave/Chrome/Edge launched with `--remote-debugging-port=9222` for `agent_gui/browser.py`

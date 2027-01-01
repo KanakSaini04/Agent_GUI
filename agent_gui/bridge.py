@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .browser import BrowserBridge
 from .config import resolve_path
 from .eyes import Eyes
 from .hands import Hands
@@ -46,6 +47,10 @@ SUPPORTED_ACTIONS = (
     "media.info",
     "media.extract_frames",
     "media.audio_stats",
+    "browser.status",
+    "browser.tabs",
+    "browser.open",
+    "browser.close",
     "clipboard.get",
     "clipboard.set",
     "system.monitors",
@@ -84,6 +89,7 @@ class FileQueueBridge:
         terminal: TerminalTool,
         media: MediaTool | None = None,
         system: SystemTools | None = None,
+        browser: BrowserBridge | None = None,
     ) -> None:
         b_cfg = cfg.get("bridge", {})
         self.queue_dir: Path = resolve_path(b_cfg.get("queue_dir", "work/queue"))
@@ -98,6 +104,7 @@ class FileQueueBridge:
         self.terminal = terminal
         self.media = media if media is not None else MediaTool(cfg)
         self.system = system if system is not None else SystemTools(safety)
+        self.browser = browser if browser is not None else BrowserBridge(cfg, safety)
 
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -264,6 +271,16 @@ class FileQueueBridge:
             return self.system.git_status(str(p.get("repo_dir", ".")))
         if a == "system.speak":
             return self.system.speak(str(p.get("text", "")))
+
+        # Browser (local Chromium CDP)
+        if a == "browser.status":
+            return self.browser.status()
+        if a == "browser.tabs":
+            return self.browser.list_tabs()
+        if a == "browser.open":
+            return self.browser.open_url(str(p.get("url", "")))
+        if a == "browser.close":
+            return self.browser.close_tab(str(p.get("tab_id", "")))
 
         # Safety & logs
         if a == "safety.status":

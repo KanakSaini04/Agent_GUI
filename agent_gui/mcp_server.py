@@ -9,6 +9,7 @@ try:
 except ImportError:  # mcp < 2.0 fallback
     from mcp.server.fastmcp import FastMCP as MCPServer
 
+from .browser import BrowserBridge
 from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
@@ -27,6 +28,7 @@ hands = Hands(safety)
 terminal = TerminalTool(safety)
 media = MediaTool(cfg)
 system = SystemTools(safety)
+browser = BrowserBridge(cfg, safety)
 
 mcp = MCPServer("Agent_GUI")
 
@@ -240,6 +242,30 @@ def git_status(repo_dir: str) -> dict[str, Any]:
 def speak(text: str) -> dict[str, Any]:
     """Speak a notification out loud using offline Windows TTS. Respects dry_run and kill switch."""
     return system.speak(text)
+
+
+@mcp.tool()
+def browser_status() -> dict[str, Any]:
+    """Check whether a local Chromium browser remote-debugging port (default 9222) is reachable."""
+    return browser.status()
+
+
+@mcp.tool()
+def browser_list_tabs() -> dict[str, Any]:
+    """List open tabs (id, title, url) in the local Chromium browser."""
+    return browser.list_tabs()
+
+
+@mcp.tool()
+def browser_open_url(url: str) -> dict[str, Any]:
+    """Open a new browser tab at url. Respects dry_run and kill switch."""
+    return browser.open_url(url)
+
+
+@mcp.tool()
+def browser_close_tab(tab_id: str) -> dict[str, Any]:
+    """Close an open browser tab by ID. Respects dry_run and kill switch."""
+    return browser.close_tab(tab_id)
 
 
 @mcp.tool()
