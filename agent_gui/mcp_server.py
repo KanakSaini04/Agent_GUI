@@ -14,6 +14,7 @@ from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
 from .local_brain import LocalBrain
+from .macro import MacroStore
 from .media import MediaTool
 from .safety import SafetyGuard
 from .system_tools import SystemTools
@@ -31,6 +32,7 @@ media = MediaTool(cfg)
 system = SystemTools(safety)
 browser = BrowserBridge(cfg, safety)
 brain = LocalBrain(cfg)
+macros = MacroStore(cfg, safety)
 
 mcp = MCPServer("Agent_GUI")
 
@@ -390,6 +392,39 @@ def brain_summarize_logs(limit: int = 30, model: str | None = None) -> dict[str,
     """Summarize recent Agent_GUI action logs offline using local Ollama."""
     logs = safety.read_logs(limit=limit)
     return brain.summarize_logs(logs, model=model)
+
+
+@mcp.tool()
+def macro_save(name: str, steps: list[dict[str, Any]], description: str = "") -> dict[str, Any]:
+    """Save a reusable sequence of Agent_GUI actions as a JSON macro. Respects dry_run and kill switch."""
+    return macros.save(name, steps, description=description)
+
+
+@mcp.tool()
+def macro_list() -> dict[str, Any]:
+    """List all saved Agent_GUI macros."""
+    return macros.list_macros()
+
+
+@mcp.tool()
+def macro_get(name: str) -> dict[str, Any]:
+    """Read a saved macro's steps by name."""
+    return macros.get(name)
+
+
+@mcp.tool()
+def macro_delete(name: str) -> dict[str, Any]:
+    """Delete a saved macro by name. Respects dry_run and kill switch."""
+    return macros.delete(name)
+
+
+@mcp.tool()
+def macro_replay(name: str, stop_on_error: bool = True) -> dict[str, Any]:
+    """Replay a saved macro sequentially via a temporary FileQueueBridge dispatcher."""
+    from .bridge import FileQueueBridge
+
+    b = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser, brain, macros)
+    return macros.replay(name, b._dispatch, stop_on_error=stop_on_error)
 
 
 @mcp.tool()

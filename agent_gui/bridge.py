@@ -20,6 +20,7 @@ from .config import resolve_path
 from .eyes import Eyes
 from .hands import Hands
 from .local_brain import LocalBrain
+from .macro import MacroStore
 from .media import MediaTool
 from .safety import SafetyGuard
 from .system_tools import SystemTools
@@ -82,6 +83,11 @@ SUPPORTED_ACTIONS = (
     "brain.choose_ocr_target",
     "brain.look",
     "brain.summarize_logs",
+    "macro.save",
+    "macro.list",
+    "macro.get",
+    "macro.delete",
+    "macro.replay",
     "safety.status",
     "safety.set_dry_run",
     "safety.kill",
@@ -111,6 +117,7 @@ class FileQueueBridge:
         system: SystemTools | None = None,
         browser: BrowserBridge | None = None,
         brain: LocalBrain | None = None,
+        macros: MacroStore | None = None,
     ) -> None:
         b_cfg = cfg.get("bridge", {})
         self.queue_dir: Path = resolve_path(b_cfg.get("queue_dir", "work/queue"))
@@ -127,6 +134,7 @@ class FileQueueBridge:
         self.system = system if system is not None else SystemTools(safety)
         self.browser = browser if browser is not None else BrowserBridge(cfg, safety)
         self.brain = brain if brain is not None else LocalBrain(cfg)
+        self.macros = macros if macros is not None else MacroStore(cfg, safety)
 
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -414,6 +422,26 @@ class FileQueueBridge:
         if a == "brain.summarize_logs":
             logs = self.safety.read_logs(limit=int(p.get("limit", 30)))
             return self.brain.summarize_logs(logs, model=p.get("model"))
+
+        # Macros (save/list/get/delete/replay)
+        if a == "macro.save":
+            return self.macros.save(
+                name=str(p.get("name", "")),
+                steps=list(p.get("steps") or []),
+                description=str(p.get("description", "")),
+            )
+        if a == "macro.list":
+            return self.macros.list_macros()
+        if a == "macro.get":
+            return self.macros.get(str(p.get("name", "")))
+        if a == "macro.delete":
+            return self.macros.delete(str(p.get("name", "")))
+        if a == "macro.replay":
+            return self.macros.replay(
+                str(p.get("name", "")),
+                self._dispatch,
+                stop_on_error=bool(p.get("stop_on_error", True)),
+            )
 
         # Safety & logs
         if a == "safety.status":

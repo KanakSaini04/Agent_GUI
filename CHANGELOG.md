@@ -9,7 +9,9 @@ All notable changes to **Agent_GUI** are documented here.
 - **Offline Windows 11 OCR (`agent_gui/eyes.py`)** using `Windows.Media.Ocr.OcrEngine` via PowerShell WinRT + `AsRandomAccessStream` (no Tesseract required; `pytesseract` kept as fallback).
 - **OCR Bounding Boxes & Click-by-Text** (`find_text`, `GET /eyes/find-text`, `POST /hands/find-and-click`, MCP tools `find_text_on_screen` & `find_and_click`).
 - **Guarded Terminal Module (`agent_gui/terminal.py`)** supporting PowerShell & CMD execution (`terminal.run`) and visible interactive console spawning (`terminal.open`).
-- **Local File-Queue Bridge (`agent_gui/bridge.py`)** watching `work/queue/inbox/*.json` → `work/queue/outbox/*.json` with `status.json` heartbeat (**60 actions total**, zero HTTP URLs required).
+- **Local File-Queue Bridge (`agent_gui/bridge.py`)** watching `work/queue/inbox/*.json` → `work/queue/outbox/*.json` with `status.json` heartbeat (**65 actions total**, zero HTTP URLs required).
+- **Macro Engine (`agent_gui/macro.py`)** — Zero-dependency JSON macro `save`, `list`, `get`, `delete`, and sequential `replay` obeying `SafetyGuard` on every step.
+- **Standalone Packager (`build_exe.py`)** — Optional one-command PyInstaller builder for `dist/Agent_GUI.exe`.
 - **LocalBrain (`agent_gui/local_brain.py`)** auto-starting local **Ollama** inside `run_server.py` (`phi4-mini:3.8b` default, `120s` timeout) for offline OCR target selection, vision `look` (`qwen2.5vl:3b`), `summarize_logs`, and zero-cloud-token prompts.
 - **Media Module (`agent_gui/media.py`)** with `ffprobe`/`ffmpeg` video & audio metadata, keyframe extraction, and `volumedetect` mean/peak dB stats.
 - **System & File Tools (`agent_gui/system_tools.py`)** adding clipboard get/set, monitor listing, RGB/Hex pixel picker, screenshot diff, process list/kill, system stats, Windows Event Logs, git status, offline Windows TTS, tray notifications (`notify`), master `volume` control, `env_check`, `file_search`, `file_read`, and guarded `file_write`.

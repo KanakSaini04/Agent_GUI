@@ -14,6 +14,7 @@ from .config import enable_dpi_awareness, ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
 from .local_brain import LocalBrain
+from .macro import MacroStore
 from .media import MediaTool
 from .safety import SafetyGuard
 from .system_tools import SystemTools
@@ -31,7 +32,8 @@ media = MediaTool(cfg)
 system = SystemTools(safety)
 browser = BrowserBridge(cfg, safety)
 brain = LocalBrain(cfg)
-bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser, brain)
+macros = MacroStore(cfg, safety)
+bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system, browser, brain, macros)
 bridge.start()
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
@@ -573,6 +575,42 @@ def files_write(req: FileWriteReq) -> dict[str, Any]:
 def brain_summarize_logs(req: BrainSummarizeLogsReq) -> dict[str, Any]:
     logs = safety.read_logs(limit=req.limit)
     return brain.summarize_logs(logs, model=req.model)
+
+
+class MacroSaveReq(BaseModel):
+    name: str
+    steps: list[dict[str, Any]]
+    description: str = ""
+
+
+class MacroReplayReq(BaseModel):
+    name: str
+    stop_on_error: bool = True
+
+
+@app.post("/macro/save")
+def macro_save(req: MacroSaveReq) -> dict[str, Any]:
+    return macros.save(req.name, req.steps, description=req.description)
+
+
+@app.get("/macro/list")
+def macro_list() -> dict[str, Any]:
+    return macros.list_macros()
+
+
+@app.get("/macro/{name}")
+def macro_get(name: str) -> dict[str, Any]:
+    return macros.get(name)
+
+
+@app.delete("/macro/{name}")
+def macro_delete(name: str) -> dict[str, Any]:
+    return macros.delete(name)
+
+
+@app.post("/macro/replay")
+def macro_replay(req: MacroReplayReq) -> dict[str, Any]:
+    return macros.replay(req.name, bridge._dispatch, stop_on_error=req.stop_on_error)
 
 
 @app.get("/safety/status")

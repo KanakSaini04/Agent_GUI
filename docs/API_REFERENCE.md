@@ -1,6 +1,6 @@
 # Agent_GUI API Reference
 
-Complete reference for the **File-Queue Bridge (60 actions)**, **FastAPI REST Server**, and **MCP Server (56 tools)**.
+Complete reference for the **File-Queue Bridge (65 actions)**, **FastAPI REST Server**, and **MCP Server (61 tools)**.
 
 Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill switch**, and `logs/actions.jsonl` auditing.
 
@@ -131,6 +131,15 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `files.search` | `POST /files/search` | `file_search` | No |
 | `files.read` | `POST /files/read` | `file_read` | No |
 | `files.write` | `POST /files/write` | `file_write` | **[GUARDED]** |
+
+### Macros (Save & Replay)
+| File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
+|---|---|---|---|
+| `macro.save` | `POST /macro/save` | `macro_save` | **[GUARDED]** |
+| `macro.list` | `GET /macro/list` | `macro_list` | No |
+| `macro.get` | `GET /macro/{name}` | `macro_get` | No |
+| `macro.delete` | `DELETE /macro/{name}` | `macro_delete` | **[GUARDED]** |
+| `macro.replay` | `POST /macro/replay` | `macro_replay` | Per-step |
 
 ---
 

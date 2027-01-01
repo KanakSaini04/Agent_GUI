@@ -338,5 +338,39 @@ class TestNewOfflineTools(unittest.TestCase):
             self.assertEqual(empty_sum["count"], 0)
 
 
+class TestMacroStore(unittest.TestCase):
+    def test_save_list_get_replay_delete(self) -> None:
+        from agent_gui.macro import MacroStore
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            cfg_dry = _make_cfg(td_path, dry_run=True)
+            cfg_dry["macros"] = {"dir": str(td_path / "macros")}
+            ms_dry = MacroStore(cfg_dry, SafetyGuard(cfg_dry))
+            self.assertEqual(ms_dry.save("demo", [{"action": "health"}])["status"], "dry_run")
+
+            cfg_live = _make_cfg(td_path, dry_run=False)
+            cfg_live["macros"] = {"dir": str(td_path / "macros")}
+            ms = MacroStore(cfg_live, SafetyGuard(cfg_live))
+            self.assertEqual(ms.save("bad name!", [{"action": "health"}])["status"], "error")
+            self.assertEqual(ms.save("rec", [{"action": "macro.replay"}])["status"], "error")
+
+            sv = ms.save("demo", [{"action": "health", "params": {}}, {"action": "safety.status", "params": {}}], description="smoke")
+            self.assertTrue(sv["executed"])
+            self.assertEqual(ms.list_macros()["count"], 1)
+            self.assertTrue(ms.get("demo")["ok"])
+
+            seen = []
+            def fake_dispatch(action, params):
+                seen.append(action)
+                return {"ok": True, "action": action}
+
+            rp = ms.replay("demo", fake_dispatch)
+            self.assertTrue(rp["ok"])
+            self.assertEqual(seen, ["health", "safety.status"])
+            self.assertTrue(ms.delete("demo")["executed"])
+            self.assertEqual(ms.list_macros()["count"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

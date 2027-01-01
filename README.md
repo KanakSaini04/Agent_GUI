@@ -2,7 +2,7 @@
 
 Local-first, zero-cost Windows 11 **Eyes + Hands + Terminal + Media + Browser + LocalBrain + Safety** toolkit for AI agents. Built by **Kanak Saini**.
 
-Agent_GUI exposes **60 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **56 MCP tools** for local AI clients (Claude Code, Cline, etc.).
+Agent_GUI exposes **65 actions** via a **File-Queue Bridge** (zero HTTP URLs needed), a **FastAPI REST server** with a live web dashboard, and **61 MCP tools** for local AI clients (Claude Code, Cline, etc.).
 
 ## Features
 
@@ -33,7 +33,7 @@ cd C:\Users\kanak\Music\Agent_GUI
 ## Documentation
 
 - [User Manual](docs/USER_MANUAL.md) — Step-by-step setup, daily operation, pulling into any project, browser remote debugging, and troubleshooting.
-- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **60 File-Queue actions**, **FastAPI endpoints**, and **56 MCP tools**.
+- [API Reference](docs/API_REFERENCE.md) — Complete catalog of all **65 File-Queue actions**, **FastAPI endpoints**, and **61 MCP tools**.
 - [Security Policy](SECURITY.md) — Threat model, safety guarantees, local-only binding, and responsible disclosure.
 - [Contributing Guide](CONTRIBUTING.md) — Development workflow, architecture conventions, and test instructions.
 - [Changelog](CHANGELOG.md) — Release history.
@@ -55,7 +55,8 @@ Agent_GUI/
 │   ├── eyes.py          # Screenshots, windows, UIA, offline Windows 11 OCR
 │   ├── hands.py         # Guarded mouse, keyboard, and window focus
 │   ├── local_brain.py   # Auto-started local Ollama client (offline LLM)
-│   ├── mcp_server.py    # MCP stdio server (56 tools)
+│   ├── macro.py         # Zero-dep JSON macro save, list, and replay engine
+│   ├── mcp_server.py    # MCP stdio server (61 tools)
 │   ├── media.py         # ffmpeg/ffprobe video & audio analysis
 │   ├── safety.py        # dry_run, F12 kill switch, JSONL audit log
 │   ├── server.py        # FastAPI server + /dashboard live UI
