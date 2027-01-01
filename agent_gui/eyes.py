@@ -165,25 +165,87 @@ class Eyes:
         except Exception as exc:
             return {"window_title": None, "count": 0, "elements": [], "error": str(exc)}
 
+    def _windows_ocr(self, image_path: str) -> dict[str, Any]:
+        """Run built-in offline Windows 11 OCR via PowerShell WinRT."""
+        import os
+        import subprocess
+
+        ps_script = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Media.Ocr, ContentType=WindowsRuntime]
+$null = [Windows.Globalization.Language, Windows.Globalization, ContentType=WindowsRuntime]
+$null = [System.IO.WindowsRuntimeStreamExtensions]
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(-1) | Out-Null
+    $netTask.Result
+}
+$path = $env:AGENT_GUI_OCR_PATH
+$fs = [System.IO.File]::OpenRead($path)
+try {
+    $ras = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($fs)
+    try {
+        $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ras)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+        $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+        if (-not $engine) {
+            $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("en-US"))
+        }
+        $ocrResult = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+        $lines = @($ocrResult.Lines | ForEach-Object { $_.Text })
+        [Console]::Write(($lines -join "`n"))
+    } finally {
+        if ($ras) { $ras.Dispose() }
+    }
+} finally {
+    $fs.Dispose()
+}
+"""
+        env = os.environ.copy()
+        env["AGENT_GUI_OCR_PATH"] = str(Path(image_path).resolve())
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip())
+        return {"ok": True, "engine": "windows_ocr", "text": proc.stdout.strip()}
+
     def read_text_ocr(self, image_path: str | None = None) -> dict[str, Any]:
-        """Run optional local OCR via pytesseract (gracefully returns install note if missing)."""
+        """Run offline OCR using built-in Windows 11 OCR, with pytesseract fallback."""
         if not self.ocr_enabled:
             return {"ok": False, "text": "", "note": "OCR disabled in config.json."}
-        try:
-            import pytesseract
-            from PIL import Image
+        target_path = image_path
+        if not target_path:
+            cap = self.capture_screen(save=True, return_base64=False)
+            target_path = cap["path"]
+        if not target_path or not Path(target_path).exists():
+            return {"ok": False, "text": "", "error": f"Image not found: {target_path}"}
 
-            if image_path:
-                img = Image.open(image_path)
-            else:
-                cap = self.capture_screen(save=True, return_base64=False)
-                img = Image.open(cap["path"])
-            text = pytesseract.image_to_string(img)
-            return {"ok": True, "text": text.strip()}
-        except Exception as exc:
-            return {
-                "ok": False,
-                "text": "",
-                "error": str(exc),
-                "note": "Install Tesseract-OCR binary on Windows for local OCR support.",
-            }
+        try:
+            return self._windows_ocr(target_path)
+        except Exception as win_exc:
+            try:
+                import pytesseract
+                from PIL import Image
+
+                img = Image.open(target_path)
+                text = pytesseract.image_to_string(img)
+                return {"ok": True, "engine": "tesseract", "text": text.strip()}
+            except Exception as tess_exc:
+                return {
+                    "ok": False,
+                    "text": "",
+                    "error": f"windows_ocr failed: {win_exc}; tesseract fallback failed: {tess_exc}",
+                }

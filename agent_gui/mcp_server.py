@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.mcpserver import MCPServer
+except ImportError:  # mcp < 2.0 fallback
+    from mcp.server.fastmcp import FastMCP as MCPServer
 
 from .config import ensure_runtime_dirs, load_config
 from .eyes import Eyes
@@ -18,7 +21,7 @@ safety.start_kill_switch_listener()
 eyes = Eyes(cfg)
 hands = Hands(safety)
 
-mcp = FastMCP("Agent_GUI")
+mcp = MCPServer("Agent_GUI")
 
 
 @mcp.tool()
