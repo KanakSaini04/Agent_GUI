@@ -14,6 +14,7 @@ from .eyes import Eyes
 from .hands import Hands
 from .media import MediaTool
 from .safety import SafetyGuard
+from .system_tools import SystemTools
 from .terminal import TerminalTool
 
 enable_dpi_awareness()
@@ -25,7 +26,8 @@ eyes = Eyes(cfg)
 hands = Hands(safety)
 terminal = TerminalTool(safety)
 media = MediaTool(cfg)
-bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media)
+system = SystemTools(safety)
+bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal, media, system)
 bridge.start()
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
@@ -231,6 +233,78 @@ def media_extract_frames(req: MediaFramesReq) -> dict[str, Any]:
 @app.post("/media/audio-stats")
 def media_audio_stats(req: MediaInfoReq) -> dict[str, Any]:
     return media.audio_stats(req.file_path)
+
+
+class TextReq(BaseModel):
+    text: str
+
+
+class DiffReq(BaseModel):
+    before_path: str
+    after_path: str
+
+
+class PidReq(BaseModel):
+    pid: int
+
+
+class GitStatusReq(BaseModel):
+    repo_dir: str
+
+
+@app.get("/clipboard")
+def clipboard_get() -> dict[str, Any]:
+    return system.clipboard_get()
+
+
+@app.post("/clipboard")
+def clipboard_set(req: TextReq) -> dict[str, Any]:
+    return system.clipboard_set(req.text)
+
+
+@app.get("/system/monitors")
+def system_monitors() -> dict[str, Any]:
+    return system.list_monitors()
+
+
+@app.get("/system/pixel")
+def system_pixel(x: int, y: int) -> dict[str, Any]:
+    return system.sample_pixel(x, y)
+
+
+@app.post("/system/screen-diff")
+def system_screen_diff(req: DiffReq) -> dict[str, Any]:
+    return system.screen_diff(req.before_path, req.after_path)
+
+
+@app.get("/system/processes")
+def system_processes(limit: int = 25, name_filter: str | None = None) -> dict[str, Any]:
+    return system.list_processes(limit=limit, name_filter=name_filter)
+
+
+@app.post("/system/kill-process")
+def system_kill_process(req: PidReq) -> dict[str, Any]:
+    return system.kill_process(req.pid)
+
+
+@app.get("/system/stats")
+def system_stats() -> dict[str, Any]:
+    return system.system_stats()
+
+
+@app.get("/system/event-logs")
+def system_event_logs(log_name: str = "Application", level: str = "Error", limit: int = 15) -> dict[str, Any]:
+    return system.read_event_logs(log_name=log_name, level=level, limit=limit)
+
+
+@app.post("/system/git-status")
+def system_git_status(req: GitStatusReq) -> dict[str, Any]:
+    return system.git_status(req.repo_dir)
+
+
+@app.post("/system/speak")
+def system_speak(req: TextReq) -> dict[str, Any]:
+    return system.speak(req.text)
 
 
 @app.get("/safety/status")

@@ -20,6 +20,7 @@ from .eyes import Eyes
 from .hands import Hands
 from .media import MediaTool
 from .safety import SafetyGuard
+from .system_tools import SystemTools
 from .terminal import TerminalTool
 
 
@@ -45,6 +46,17 @@ SUPPORTED_ACTIONS = (
     "media.info",
     "media.extract_frames",
     "media.audio_stats",
+    "clipboard.get",
+    "clipboard.set",
+    "system.monitors",
+    "system.pixel",
+    "system.screen_diff",
+    "system.processes",
+    "system.kill_process",
+    "system.stats",
+    "system.event_logs",
+    "system.git_status",
+    "system.speak",
     "safety.status",
     "safety.set_dry_run",
     "safety.kill",
@@ -71,6 +83,7 @@ class FileQueueBridge:
         hands: Hands,
         terminal: TerminalTool,
         media: MediaTool | None = None,
+        system: SystemTools | None = None,
     ) -> None:
         b_cfg = cfg.get("bridge", {})
         self.queue_dir: Path = resolve_path(b_cfg.get("queue_dir", "work/queue"))
@@ -84,6 +97,7 @@ class FileQueueBridge:
         self.hands = hands
         self.terminal = terminal
         self.media = media if media is not None else MediaTool(cfg)
+        self.system = system if system is not None else SystemTools(safety)
 
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -222,6 +236,34 @@ class FileQueueBridge:
             )
         if a == "media.audio_stats":
             return self.media.audio_stats(str(p.get("file_path", "")))
+
+        # System utilities & Clipboard
+        if a == "clipboard.get":
+            return self.system.clipboard_get()
+        if a == "clipboard.set":
+            return self.system.clipboard_set(str(p.get("text", "")))
+        if a == "system.monitors":
+            return self.system.list_monitors()
+        if a == "system.pixel":
+            return self.system.sample_pixel(int(p["x"]), int(p["y"]))
+        if a == "system.screen_diff":
+            return self.system.screen_diff(str(p.get("before_path", "")), str(p.get("after_path", "")))
+        if a == "system.processes":
+            return self.system.list_processes(limit=int(p.get("limit", 25)), name_filter=p.get("name_filter"))
+        if a == "system.kill_process":
+            return self.system.kill_process(int(p["pid"]))
+        if a == "system.stats":
+            return self.system.system_stats()
+        if a == "system.event_logs":
+            return self.system.read_event_logs(
+                log_name=str(p.get("log_name", "Application")),
+                level=str(p.get("level", "Error")),
+                limit=int(p.get("limit", 15)),
+            )
+        if a == "system.git_status":
+            return self.system.git_status(str(p.get("repo_dir", ".")))
+        if a == "system.speak":
+            return self.system.speak(str(p.get("text", "")))
 
         # Safety & logs
         if a == "safety.status":

@@ -14,6 +14,7 @@ from .eyes import Eyes
 from .hands import Hands
 from .media import MediaTool
 from .safety import SafetyGuard
+from .system_tools import SystemTools
 from .terminal import TerminalTool
 
 enable_dpi_awareness()
@@ -25,6 +26,7 @@ eyes = Eyes(cfg)
 hands = Hands(safety)
 terminal = TerminalTool(safety)
 media = MediaTool(cfg)
+system = SystemTools(safety)
 
 mcp = MCPServer("Agent_GUI")
 
@@ -172,6 +174,72 @@ def extract_video_frames(
 def audio_peak_stats(file_path: str) -> dict[str, Any]:
     """Compute audio mean and peak volume (dB) for a local audio/video file via ffmpeg."""
     return media.audio_stats(file_path)
+
+
+@mcp.tool()
+def clipboard_get() -> dict[str, Any]:
+    """Read raw text from the Windows clipboard."""
+    return system.clipboard_get()
+
+
+@mcp.tool()
+def clipboard_set(text: str) -> dict[str, Any]:
+    """Write text to the Windows clipboard. Respects dry_run and kill switch."""
+    return system.clipboard_set(text)
+
+
+@mcp.tool()
+def list_monitors() -> dict[str, Any]:
+    """List physical monitors and their desktop bounds."""
+    return system.list_monitors()
+
+
+@mcp.tool()
+def sample_pixel(x: int, y: int) -> dict[str, Any]:
+    """Sample exact RGB and Hex color at screen coordinate (x, y)."""
+    return system.sample_pixel(x, y)
+
+
+@mcp.tool()
+def screen_diff(before_path: str, after_path: str) -> dict[str, Any]:
+    """Compare two screenshot PNGs and report whether the screen changed."""
+    return system.screen_diff(before_path, after_path)
+
+
+@mcp.tool()
+def list_processes(limit: int = 25, name_filter: str | None = None) -> dict[str, Any]:
+    """List top running Windows processes by memory usage."""
+    return system.list_processes(limit=limit, name_filter=name_filter)
+
+
+@mcp.tool()
+def kill_process(pid: int) -> dict[str, Any]:
+    """Force-stop a process by PID. Respects dry_run and kill switch."""
+    return system.kill_process(pid)
+
+
+@mcp.tool()
+def system_stats() -> dict[str, Any]:
+    """Get live CPU percentage and RAM usage."""
+    return system.system_stats()
+
+
+@mcp.tool()
+def read_event_logs(log_name: str = "Application", level: str = "Error", limit: int = 15) -> dict[str, Any]:
+    """Read recent Windows Event Log entries for crash/error triage."""
+    return system.read_event_logs(log_name=log_name, level=level, limit=limit)
+
+
+@mcp.tool()
+def git_status(repo_dir: str) -> dict[str, Any]:
+    """Inspect short git status for a local repository folder."""
+    return system.git_status(repo_dir)
+
+
+@mcp.tool()
+def speak(text: str) -> dict[str, Any]:
+    """Speak a notification out loud using offline Windows TTS. Respects dry_run and kill switch."""
+    return system.speak(text)
 
 
 @mcp.tool()
