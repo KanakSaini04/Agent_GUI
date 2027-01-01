@@ -1,6 +1,6 @@
 # Agent_GUI API Reference
 
-Complete reference for the **File-Queue Bridge (54 actions)**, **FastAPI REST Server**, and **MCP Server (50 tools)**.
+Complete reference for the **File-Queue Bridge (60 actions)**, **FastAPI REST Server**, and **MCP Server (56 tools)**.
 
 Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill switch**, and `logs/actions.jsonl` auditing.
 
@@ -75,6 +75,7 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `hands.type` | `POST /hands/type` | `type_text` | **[GUARDED]** |
 | `hands.hotkey` | `POST /hands/hotkey` | `press_hotkey` | **[GUARDED]** |
 | `hands.focus` | `POST /hands/focus` | `focus_window` | **[GUARDED]** |
+| `hands.window_action` | `POST /hands/window-action` | `window_action` | **[GUARDED]** |
 
 ### Terminal (PowerShell & CMD)
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
@@ -92,6 +93,7 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 ### Browser (Local Chromium CDP)
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
 |---|---|---|---|
+| `browser.launch` | `POST /browser/launch` | `browser_launch` | **[GUARDED]** |
 | `browser.status` | `GET /browser/status` | `browser_status` | No |
 | `browser.tabs` | `GET /browser/tabs` | `browser_list_tabs` | No |
 | `browser.open` | `POST /browser/open` | `browser_open_url` | **[GUARDED]** |
@@ -107,6 +109,7 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `brain.ask` | `POST /brain/ask` | `brain_ask` | No |
 | `brain.choose_ocr_target` | `POST /brain/choose-target` | `brain_choose_ocr_target` | No |
 | `brain.look` | `POST /brain/look` | `brain_look` | No |
+| `brain.summarize_logs` | `POST /brain/summarize-logs` | `brain_summarize_logs` | No |
 
 ### Clipboard & System Utilities
 | File-Queue Action | FastAPI Endpoint | MCP Tool | Guarded |
@@ -124,7 +127,10 @@ Mutating actions are marked **[GUARDED]** and obey `dry_run`, the **`F12` kill s
 | `system.speak` | `POST /system/speak` | `speak` | **[GUARDED]** |
 | `system.notify` | `POST /system/notify` | `system_notify` | **[GUARDED]** |
 | `system.volume` | `POST /system/volume` | `system_volume` | **[GUARDED]** |
+| `system.env_check` | `GET /system/env-check` | `env_check` | No |
 | `files.search` | `POST /files/search` | `file_search` | No |
+| `files.read` | `POST /files/read` | `file_read` | No |
+| `files.write` | `POST /files/write` | `file_write` | **[GUARDED]** |
 
 ---
 

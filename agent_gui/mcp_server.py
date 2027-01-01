@@ -356,6 +356,43 @@ def file_search(root_dir: str = ".", pattern: str = "*", extension: str | None =
 
 
 @mcp.tool()
+def window_action(title_contains: str, action: str = "restore") -> dict[str, Any]:
+    """Minimize, maximize, restore, or close a window matching title_contains. Respects dry_run and kill switch."""
+    return hands.window_action(title_contains, action)
+
+
+@mcp.tool()
+def browser_launch(url: str | None = None, remote_debugging: bool = False) -> dict[str, Any]:
+    """Launch the preferred installed browser (Brave -> Chrome -> Edge -> Firefox). Respects dry_run and kill switch."""
+    return browser.launch_browser(url=url, remote_debugging=remote_debugging)
+
+
+@mcp.tool()
+def env_check() -> dict[str, Any]:
+    """Check installed local CLI tools (git, ffmpeg, ffprobe, ollama, node, browsers)."""
+    return system.env_check()
+
+
+@mcp.tool()
+def file_read(path: str, start_line: int | None = None, end_line: int | None = None, max_chars: int = 16000) -> dict[str, Any]:
+    """Read a local UTF-8 text file with optional 1-indexed line slicing (read-only)."""
+    return system.file_read(path, start_line=start_line, end_line=end_line, max_chars=max_chars)
+
+
+@mcp.tool()
+def file_write(path: str, content: str, append: bool = False) -> dict[str, Any]:
+    """Write or append UTF-8 text to a local file. Respects dry_run and kill switch."""
+    return system.file_write(path, content, append=append)
+
+
+@mcp.tool()
+def brain_summarize_logs(limit: int = 30, model: str | None = None) -> dict[str, Any]:
+    """Summarize recent Agent_GUI action logs offline using local Ollama."""
+    logs = safety.read_logs(limit=limit)
+    return brain.summarize_logs(logs, model=model)
+
+
+@mcp.tool()
 def safety_status() -> dict[str, Any]:
     """Check dry_run, kill-switch status, and action log location."""
     return safety.status()

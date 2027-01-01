@@ -136,3 +136,34 @@ class Hands:
             return self.safety.log_action("focus_window", params, True, "ok", {"title": win.title})
         except Exception as exc:
             return self.safety.log_action("focus_window", params, False, "error", {"error": str(exc)})
+
+    def window_action(self, title_contains: str, action: str = "restore") -> dict[str, Any]:
+        """Perform minimize, maximize, restore, or close on the first matching window (guarded)."""
+        act = (action or "").strip().lower()
+        needle = (title_contains or "").strip()
+        params = {"title_contains": needle, "action": act}
+        if not needle:
+            return self.safety.log_action("window_action", params, False, "invalid_args", {"error": "title_contains cannot be empty."})
+        if act not in ("minimize", "maximize", "restore", "close"):
+            return self.safety.log_action("window_action", params, False, "invalid_args", {"error": "action must be minimize, maximize, restore, or close."})
+        allowed, status = self.safety.check_allowed("window_action", params)
+        if not allowed:
+            return {"executed": False, "status": status, "params": params}
+        import pygetwindow as gw
+
+        matches = [w for w in gw.getAllWindows() if needle.lower() in (w.title or "").lower()]
+        if not matches:
+            return self.safety.log_action("window_action", params, False, "not_found")
+        win = matches[0]
+        try:
+            if act == "minimize":
+                win.minimize()
+            elif act == "maximize":
+                win.maximize()
+            elif act == "restore":
+                win.restore()
+            elif act == "close":
+                win.close()
+            return self.safety.log_action("window_action", params, True, "ok", {"title": win.title, "action": act})
+        except Exception as exc:
+            return self.safety.log_action("window_action", params, False, "error", {"error": str(exc)})

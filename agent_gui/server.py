@@ -516,6 +516,65 @@ def files_search(req: FileSearchReq) -> dict[str, Any]:
     )
 
 
+class WindowActionReq(BaseModel):
+    title_contains: str
+    action: str = "restore"
+
+
+class BrowserLaunchReq(BaseModel):
+    url: str | None = None
+    remote_debugging: bool = False
+
+
+class FileReadReq(BaseModel):
+    path: str
+    start_line: int | None = None
+    end_line: int | None = None
+    max_chars: int = 16000
+
+
+class FileWriteReq(BaseModel):
+    path: str
+    content: str
+    append: bool = False
+
+
+class BrainSummarizeLogsReq(BaseModel):
+    limit: int = 30
+    model: str | None = None
+
+
+@app.post("/hands/window-action")
+def hands_window_action(req: WindowActionReq) -> dict[str, Any]:
+    return hands.window_action(req.title_contains, req.action)
+
+
+@app.post("/browser/launch")
+def browser_launch(req: BrowserLaunchReq) -> dict[str, Any]:
+    return browser.launch_browser(url=req.url, remote_debugging=req.remote_debugging)
+
+
+@app.get("/system/env-check")
+def system_env_check() -> dict[str, Any]:
+    return system.env_check()
+
+
+@app.post("/files/read")
+def files_read(req: FileReadReq) -> dict[str, Any]:
+    return system.file_read(req.path, start_line=req.start_line, end_line=req.end_line, max_chars=req.max_chars)
+
+
+@app.post("/files/write")
+def files_write(req: FileWriteReq) -> dict[str, Any]:
+    return system.file_write(req.path, req.content, append=req.append)
+
+
+@app.post("/brain/summarize-logs")
+def brain_summarize_logs(req: BrainSummarizeLogsReq) -> dict[str, Any]:
+    logs = safety.read_logs(limit=req.limit)
+    return brain.summarize_logs(logs, model=req.model)
+
+
 @app.get("/safety/status")
 def safety_status() -> dict[str, Any]:
     return safety.status()

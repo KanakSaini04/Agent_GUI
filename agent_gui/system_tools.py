@@ -343,3 +343,75 @@ class SystemTools:
             return {"ok": True, "root": str(root), "count": len(matches), "truncated": False, "files": matches}
         except Exception as exc:
             return {"ok": False, "count": 0, "files": [], "error": str(exc)}
+
+    # --- Local File Read / Write ---
+    def file_read(
+        self,
+        path: str,
+        start_line: int | None = None,
+        end_line: int | None = None,
+        max_chars: int = 16000,
+    ) -> dict[str, Any]:
+        """Read a local UTF-8 text file with optional 1-indexed line slicing (read-only)."""
+        target = Path(path).expanduser().resolve()
+        if not target.is_file():
+            return {"ok": False, "error": f"File not found: {path}"}
+        cap = max(200, min(int(max_chars), 100000))
+        try:
+            lines = target.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+            total_lines = len(lines)
+            if start_line is not None or end_line is not None:
+                s = max(1, int(start_line or 1)) - 1
+                e = min(total_lines, int(end_line or total_lines))
+                selected = lines[s:e]
+            else:
+                selected = lines
+            text = "".join(selected)
+            truncated = len(text) > cap
+            if truncated:
+                text = text[:cap]
+            return {
+                "ok": True,
+                "path": str(target),
+                "total_lines": total_lines,
+                "truncated": truncated,
+                "content": text,
+            }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def file_write(self, path: str, content: str, append: bool = False) -> dict[str, Any]:
+        """Write or append UTF-8 text to a local file (gated by SafetyGuard)."""
+        if not (path or "").strip():
+            return {"executed": False, "status": "error", "error": "path cannot be empty."}
+        target = Path(path).expanduser().resolve()
+        params = {"path": str(target), "length": len(content or ""), "append": bool(append)}
+        allowed, status = self.safety.check_allowed("file_write", params)
+        if not allowed:
+            return {"executed": False, "status": status, "params": params}
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            mode = "a" if append else "w"
+            with target.open(mode, encoding="utf-8") as fh:
+                fh.write(content or "")
+            self.safety.log_action("file_write", params, executed=True, status="ok")
+            return {"executed": True, "status": "ok", "path": str(target), "bytes_written": len((content or "").encode("utf-8")), "append": bool(append)}
+        except Exception as exc:
+            self.safety.log_action("file_write", params, executed=False, status="error", result={"error": str(exc)})
+            return {"executed": False, "status": "error", "error": str(exc)}
+
+    # --- Environment Tool Check (read-only) ---
+    def env_check(self) -> dict[str, Any]:
+        """Check availability of key local CLI tools and runtimes."""
+        import shutil
+        import sys
+
+        checks = ["git", "ffmpeg", "ffprobe", "ollama", "node", "npm", "tesseract", "brave", "chrome", "msedge"]
+        found = {name: shutil.which(name) for name in checks}
+        return {
+            "ok": True,
+            "python": sys.version.split()[0],
+            "platform": os.name,
+            "tools": found,
+            "available": [k for k, v in found.items() if v],
+        }

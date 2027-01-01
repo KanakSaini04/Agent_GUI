@@ -305,6 +305,38 @@ class TestNewOfflineTools(unittest.TestCase):
             self.assertEqual(fs["count"], 1)
             self.assertEqual(fs["files"][0]["name"], "alpha.py")
 
+    def test_file_rw_env_check_window_action_and_summarize_logs(self) -> None:
+        from agent_gui.local_brain import LocalBrain
+        from agent_gui.system_tools import SystemTools
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            cfg_dry = _make_cfg(td_path, dry_run=True)
+            sys_dry = SystemTools(SafetyGuard(cfg_dry))
+            hands_dry = Hands(SafetyGuard(cfg_dry))
+
+            self.assertEqual(sys_dry.file_write(str(td_path / "a.txt"), "hello")["status"], "dry_run")
+            self.assertEqual(hands_dry.window_action("Brave", "minimize")["status"], "dry_run")
+            self.assertEqual(hands_dry.window_action("Brave", "invalid")["status"], "invalid_args")
+
+            cfg_live = _make_cfg(td_path, dry_run=False)
+            sys_live = SystemTools(SafetyGuard(cfg_live))
+            target = td_path / "sub" / "note.txt"
+            w = sys_live.file_write(str(target), "line1\nline2\nline3\n")
+            self.assertTrue(w["executed"])
+            r = sys_live.file_read(str(target), start_line=2, end_line=3)
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["content"], "line2\nline3\n")
+
+            env = sys_live.env_check()
+            self.assertTrue(env["ok"])
+            self.assertIn("git", env["tools"])
+
+            brain = LocalBrain(cfg_live)
+            empty_sum = brain.summarize_logs([])
+            self.assertTrue(empty_sum["ok"])
+            self.assertEqual(empty_sum["count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

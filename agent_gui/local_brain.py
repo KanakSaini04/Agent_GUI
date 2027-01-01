@@ -226,3 +226,24 @@ class LocalBrain:
             }
         except Exception as exc:
             return {"ok": False, "model": chosen, "image_path": str(img_file), "error": str(exc)}
+
+    def summarize_logs(self, logs: list[dict[str, Any]], model: str | None = None) -> dict[str, Any]:
+        """Summarize recent Agent_GUI action logs offline using the local Ollama model."""
+        if not logs:
+            return {"ok": True, "model": self.default_model, "count": 0, "summary": "No recent actions logged."}
+        compact = [
+            f"- {entry.get('action')} [{entry.get('status')}] executed={entry.get('executed')}"
+            for entry in logs[-40:]
+        ]
+        system = "Summarize these GUI agent action logs in 2-4 concise bullet points. Mention failures or dry_run counts."
+        prompt = "Recent actions:\n" + "\n".join(compact)
+        res = self.ask(prompt, system=system, model=model, json_mode=False)
+        if not res.get("ok"):
+            return res
+        return {
+            "ok": True,
+            "model": res["model"],
+            "count": len(logs),
+            "summary": res["response"],
+            "duration_ms": res.get("total_duration_ms"),
+        }

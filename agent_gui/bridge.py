@@ -46,11 +46,13 @@ SUPPORTED_ACTIONS = (
     "hands.type",
     "hands.hotkey",
     "hands.focus",
+    "hands.window_action",
     "terminal.run",
     "terminal.open",
     "media.info",
     "media.extract_frames",
     "media.audio_stats",
+    "browser.launch",
     "browser.status",
     "browser.tabs",
     "browser.open",
@@ -71,11 +73,15 @@ SUPPORTED_ACTIONS = (
     "system.speak",
     "system.notify",
     "system.volume",
+    "system.env_check",
     "files.search",
+    "files.read",
+    "files.write",
     "brain.status",
     "brain.ask",
     "brain.choose_ocr_target",
     "brain.look",
+    "brain.summarize_logs",
     "safety.status",
     "safety.set_dry_run",
     "safety.kill",
@@ -251,6 +257,11 @@ class FileQueueBridge:
             return self.hands.press_hotkey(keys=list(p.get("keys", [])))
         if a == "hands.focus":
             return self.hands.focus_window(title_contains=str(p.get("title_contains", "")))
+        if a == "hands.window_action":
+            return self.hands.window_action(
+                title_contains=str(p.get("title_contains", "")),
+                action=str(p.get("action", "restore")),
+            )
 
         # Terminal
         if a == "terminal.run":
@@ -319,8 +330,28 @@ class FileQueueBridge:
                 modified_within_days=p.get("modified_within_days"),
                 max_results=int(p.get("max_results", 50)),
             )
+        if a == "files.read":
+            return self.system.file_read(
+                str(p.get("path", "")),
+                start_line=p.get("start_line"),
+                end_line=p.get("end_line"),
+                max_chars=int(p.get("max_chars", 16000)),
+            )
+        if a == "files.write":
+            return self.system.file_write(
+                str(p.get("path", "")),
+                str(p.get("content", "")),
+                append=bool(p.get("append", False)),
+            )
+        if a == "system.env_check":
+            return self.system.env_check()
 
         # Browser (local Chromium CDP)
+        if a == "browser.launch":
+            return self.browser.launch_browser(
+                url=p.get("url"),
+                remote_debugging=bool(p.get("remote_debugging", False)),
+            )
         if a == "browser.status":
             return self.browser.status()
         if a == "browser.tabs":
@@ -380,6 +411,9 @@ class FileQueueBridge:
                 image_path=str(target),
                 model=p.get("model"),
             )
+        if a == "brain.summarize_logs":
+            logs = self.safety.read_logs(limit=int(p.get("limit", 30)))
+            return self.brain.summarize_logs(logs, model=p.get("model"))
 
         # Safety & logs
         if a == "safety.status":
