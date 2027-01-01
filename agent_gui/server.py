@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from .bridge import FileQueueBridge
 from .config import ensure_runtime_dirs, load_config
 from .eyes import Eyes
 from .hands import Hands
@@ -20,6 +21,8 @@ safety.start_kill_switch_listener()
 eyes = Eyes(cfg)
 hands = Hands(safety)
 terminal = TerminalTool(safety)
+bridge = FileQueueBridge(cfg, safety, eyes, hands, terminal)
+bridge.start()
 
 app = FastAPI(title="Agent_GUI Local Server", version="0.1.0")
 

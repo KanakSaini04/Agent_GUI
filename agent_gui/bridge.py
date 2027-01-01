@@ -1,0 +1,285 @@
+"""Local File-Queue Bridge for Agent_GUI.
+
+Allows any AI agent with project-folder file access (even without HTTP/localhost access)
+to send JSON commands through `work/queue/inbox/*.json` and read responses from
+`work/queue/outbox/*.json` executed inside the live Windows desktop session.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .config import resolve_path
+from .eyes import Eyes
+from .hands import Hands
+from .safety import SafetyGuard
+from .terminal import TerminalTool
+
+
+SUPPORTED_ACTIONS = (
+    "health",
+    "eyes.screen_size",
+    "eyes.capture",
+    "eyes.window",
+    "eyes.windows",
+    "eyes.elements",
+    "eyes.ocr",
+    "eyes.find_text",
+    "hands.move",
+    "hands.click",
+    "hands.find_and_click",
+    "hands.drag",
+    "hands.scroll",
+    "hands.type",
+    "hands.hotkey",
+    "hands.focus",
+    "terminal.run",
+    "terminal.open",
+    "safety.status",
+    "safety.set_dry_run",
+    "safety.kill",
+    "safety.reset",
+    "logs",
+)
+
+
+def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(target)
+
+
+class FileQueueBridge:
+    """Watches inbox/*.json and writes results to outbox/*.json on a daemon thread."""
+
+    def __init__(
+        self,
+        cfg: dict[str, Any],
+        safety: SafetyGuard,
+        eyes: Eyes,
+        hands: Hands,
+        terminal: TerminalTool,
+    ) -> None:
+        b_cfg = cfg.get("bridge", {})
+        self.queue_dir: Path = resolve_path(b_cfg.get("queue_dir", "work/queue"))
+        self.inbox_dir: Path = self.queue_dir / "inbox"
+        self.outbox_dir: Path = self.queue_dir / "outbox"
+        self.status_file: Path = self.queue_dir / "status.json"
+        self.poll_interval: float = max(0.05, float(b_cfg.get("poll_interval_sec", 0.2)))
+
+        self.safety = safety
+        self.eyes = eyes
+        self.hands = hands
+        self.terminal = terminal
+
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+        self.inbox_dir.mkdir(parents=True, exist_ok=True)
+        self.outbox_dir.mkdir(parents=True, exist_ok=True)
+
+    def _write_status(self, running: bool) -> None:
+        _atomic_write_json(
+            self.status_file,
+            {
+                "running": running,
+                "pid": os.getpid(),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "inbox": str(self.inbox_dir),
+                "outbox": str(self.outbox_dir),
+                "safety": self.safety.status(),
+                "actions": list(SUPPORTED_ACTIONS),
+            },
+        )
+
+    def dispatch(self, action: str, params: dict[str, Any]) -> Any:
+        a = (action or "").strip().lower()
+        p = params or {}
+
+        if a == "health":
+            return {"ok": True, "project": "Agent_GUI", "bridge": "file_queue", "safety": self.safety.status()}
+
+        # Eyes
+        if a == "eyes.screen_size":
+            return self.eyes.get_screen_size()
+        if a == "eyes.capture":
+            return self.eyes.capture_screen(
+                save=bool(p.get("save", True)),
+                return_base64=bool(p.get("return_base64", False)),
+                max_width=int(p.get("max_width", 1280)),
+            )
+        if a == "eyes.window":
+            return self.eyes.get_active_window()
+        if a == "eyes.windows":
+            return self.eyes.list_windows(limit=int(p.get("limit", 30)))
+        if a == "eyes.elements":
+            return self.eyes.list_ui_elements(limit=int(p.get("limit", 80)))
+        if a == "eyes.ocr":
+            return self.eyes.read_text_ocr(image_path=p.get("image_path"))
+        if a == "eyes.find_text":
+            return self.eyes.find_text(
+                query=str(p.get("query", "")),
+                image_path=p.get("image_path"),
+                exact=bool(p.get("exact", False)),
+            )
+
+        # Hands
+        if a == "hands.move":
+            return self.hands.move_mouse(
+                int(p["x"]),
+                int(p["y"]),
+                duration=float(p.get("duration", 0.2)),
+            )
+        if a == "hands.click":
+            return self.hands.click(
+                x=int(p["x"]) if p.get("x") is not None else None,
+                y=int(p["y"]) if p.get("y") is not None else None,
+                button=str(p.get("button", "left")),
+                clicks=int(p.get("clicks", 1)),
+            )
+        if a == "hands.find_and_click":
+            text = str(p.get("text", ""))
+            found = self.eyes.find_text(query=text, exact=bool(p.get("exact", False)))
+            if not found.get("ok"):
+                return {"executed": False, "status": "ocr_error", "query": text, "error": found.get("error")}
+            matches = found.get("matches", [])
+            if not matches:
+                return {"executed": False, "status": "not_found", "query": text, "match_count": 0}
+            idx = max(0, min(int(p.get("match_index", 0)), len(matches) - 1))
+            target = matches[idx]
+            click_res = self.hands.click(
+                x=target["center_x"],
+                y=target["center_y"],
+                button=str(p.get("button", "left")),
+                clicks=int(p.get("clicks", 1)),
+            )
+            return {
+                **click_res,
+                "query": text,
+                "match_count": len(matches),
+                "match_index": idx,
+                "target": target,
+            }
+        if a == "hands.drag":
+            return self.hands.drag(
+                int(p["x1"]),
+                int(p["y1"]),
+                int(p["x2"]),
+                int(p["y2"]),
+                duration=float(p.get("duration", 0.4)),
+                button=str(p.get("button", "left")),
+            )
+        if a == "hands.scroll":
+            return self.hands.scroll(
+                clicks=int(p["clicks"]),
+                x=int(p["x"]) if p.get("x") is not None else None,
+                y=int(p["y"]) if p.get("y") is not None else None,
+            )
+        if a == "hands.type":
+            return self.hands.type_text(text=str(p.get("text", "")), interval=float(p.get("interval", 0.02)))
+        if a == "hands.hotkey":
+            return self.hands.press_hotkey(keys=list(p.get("keys", [])))
+        if a == "hands.focus":
+            return self.hands.focus_window(title_contains=str(p.get("title_contains", "")))
+
+        # Terminal
+        if a == "terminal.run":
+            return self.terminal.run_command(
+                command=str(p.get("command", "")),
+                shell=str(p.get("shell", "powershell")),
+                cwd=p.get("cwd"),
+                timeout=int(p.get("timeout", 30)),
+            )
+        if a == "terminal.open":
+            return self.terminal.open_terminal(
+                shell=str(p.get("shell", "powershell")),
+                cwd=p.get("cwd"),
+                command=p.get("command"),
+            )
+
+        # Safety & logs
+        if a == "safety.status":
+            return self.safety.status()
+        if a == "safety.set_dry_run":
+            res = self.safety.set_dry_run(bool(p.get("enabled", True)))
+            self._write_status(True)
+            return res
+        if a == "safety.kill":
+            res = self.safety.trigger_kill(reason="file_queue")
+            self._write_status(True)
+            return res
+        if a == "safety.reset":
+            res = self.safety.reset_kill()
+            self._write_status(True)
+            return res
+        if a == "logs":
+            return self.safety.read_logs(limit=int(p.get("limit", 50)))
+
+        raise ValueError(f"Unknown action: {action!r}. Supported: {', '.join(SUPPORTED_ACTIONS)}")
+
+    def process_one(self, req_path: Path) -> Path:
+        out_path = self.outbox_dir / req_path.name
+        started = datetime.now(timezone.utc).isoformat()
+        try:
+            req = json.loads(req_path.read_text(encoding="utf-8"))
+            req_id = req.get("id", req_path.stem)
+            action = str(req.get("action", ""))
+            params = req.get("params") or {}
+            data = self.dispatch(action, params)
+            response: dict[str, Any] = {
+                "id": req_id,
+                "action": action,
+                "ok": True,
+                "started_at": started,
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "result": data,
+            }
+        except Exception as exc:
+            response = {
+                "id": req_path.stem,
+                "ok": False,
+                "started_at": started,
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "error": str(exc),
+            }
+        finally:
+            try:
+                req_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+        _atomic_write_json(out_path, response)
+        return out_path
+
+    def _loop(self) -> None:
+        self._write_status(True)
+        while not self._stop.is_set():
+            try:
+                files = sorted(p for p in self.inbox_dir.glob("*.json") if p.is_file())
+                for req_path in files:
+                    if self._stop.is_set():
+                        break
+                    self.process_one(req_path)
+            except Exception:
+                pass
+            self._stop.wait(self.poll_interval)
+        self._write_status(False)
+
+    def start(self) -> bool:
+        if self._thread and self._thread.is_alive():
+            return False
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="agent-gui-file-bridge", daemon=True)
+        self._thread.start()
+        return True
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=2.0)

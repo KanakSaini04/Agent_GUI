@@ -26,3 +26,6 @@ def ensure_runtime_dirs(cfg: dict[str, Any]) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     cap_dir = resolve_path(cfg.get("eyes", {}).get("capture_dir", "work/captures"))
     cap_dir.mkdir(parents=True, exist_ok=True)
+    queue_dir = resolve_path(cfg.get("bridge", {}).get("queue_dir", "work/queue"))
+    (queue_dir / "inbox").mkdir(parents=True, exist_ok=True)
+    (queue_dir / "outbox").mkdir(parents=True, exist_ok=True)
